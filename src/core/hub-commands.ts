@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { lstat, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, parse, resolve } from "node:path";
 import { promisify } from "node:util";
 import { discoverRegistry } from "./discovery.js";
 import { SkillexError } from "./error.js";
@@ -75,6 +75,17 @@ function validCommand(value: unknown): value is UsageCommand {
   );
 }
 
+function markdownCode(value: string): string {
+  if (/[\r\n]/.test(value) || value.includes(COMMANDS_START) || value.includes(COMMANDS_END))
+    throw new Error("command or flag usage contains a newline or reserved command marker");
+  // Markdown backslash escapes do not work inside code spans. Choose a delimiter longer than
+  // any run in the parsed value so a backtick cannot terminate the span and expose links.
+  const longest = Math.max(0, ...[...value.matchAll(/`+/g)].map((match) => match[0].length));
+  const fence = "`".repeat(longest + 1);
+  const padding = longest || value.startsWith(" ") || value.endsWith(" ") ? " " : "";
+  return `${fence}${padding}${value}${padding}${fence}`;
+}
+
 /** Render only from usage's parsed representation, never from handwritten CLI metadata. */
 export async function renderHubCommands(
   hub: string,
@@ -125,12 +136,15 @@ export async function renderHubCommands(
     const walk = (command: UsageCommand, parents: readonly string[]) => {
       const parts = [...parents, command.name];
       rows.push(
-        `- \`${parts.join(" ")}\`${command.flags.length ? ` — ${command.flags.map((flag) => `\`${flag.usage.replaceAll("`", "\\`")}\``).join(", ")}` : ""}`,
+        `- ${markdownCode(parts.join(" "))}${command.flags.length ? ` — ${command.flags.map((flag) => markdownCode(flag.usage)).join(", ")}` : ""}`,
       );
       for (const child of Object.values(command.subcommands)) walk(child, parts);
     };
     walk(document.cmd, []);
-    return { block: `${rows.join("\n")}\n`, findings: [] };
+    const block = `${rows.join("\n")}\n`;
+    if (block.includes(COMMANDS_START) || block.includes(COMMANDS_END))
+      throw new Error("rendered command block contains a reserved marker");
+    return { block, findings: [] };
   } catch (error) {
     return {
       block: null,
@@ -202,6 +216,13 @@ export async function inspectHubCommands(
   }
 }
 
+async function assertRealHubPath(hub: string): Promise<void> {
+  for (let part = resolve(hub); part !== parse(part).root; part = dirname(part)) {
+    const info = await lstat(part);
+    if (!info.isDirectory()) throw new Error(`Hub path component is not a real directory: ${part}`);
+  }
+}
+
 export interface GenerateHubCommandsOptions extends RegistryOptions {
   readonly path?: string;
   readonly dryRun?: boolean;
@@ -244,6 +265,7 @@ export async function generateHubCommands(
     } else {
       hub = resolve(options.cwd ?? process.cwd(), options.path ?? ".");
     }
+    await assertRealHubPath(hub);
     const result = await inspectHubCommands(hub);
     const path = join(hub, "SKILL.md");
     if (result.next === null || result.original === null) {
@@ -256,7 +278,8 @@ export async function generateHubCommands(
     }
     const changed = result.next !== result.original;
     if (changed && !options.dryRun) {
-      // Reject a replaced file between inspection and write rather than following a new symlink.
+      // Reject a replaced file or a newly introduced path alias before writing.
+      await assertRealHubPath(hub);
       const before = await lstat(path);
       if (!before.isFile() || (await readFile(path, "utf8")) !== result.original)
         throw new Error("SKILL.md changed during generation; retry.");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "node:test";
 import { generateHubCommands, lintSkill } from "@delorenj/skillex";
@@ -130,6 +130,55 @@ it("named generation resolves a declared owning checkout without writing registr
   assert.match(readFileSync(join(checkoutHub, "SKILL.md"), "utf8"), /`toy run`/);
   assert.equal((await lintSkill("toy", options)).exit, 0);
   assert.equal(readFileSync(manifest, "utf8"), originalManifest);
+});
+
+it("reserved markers in parsed command names refuse before mutation and do not poison lint", async (t) => {
+  for (const marker of ["<!-- skillex:commands:start -->", "<!-- skillex:commands:end -->"]) {
+    for (const injected of [`cmd "${marker}" { help "Run." }`, `flag "--${marker}" help="Flag."`]) {
+      const f = fixture(t);
+      writeFileSync(f.usage, `name "toy"\nabout "Toy CLI"\n${injected}\n`);
+      const original = readFileSync(f.skill, "utf8");
+      const result = await generateHubCommands(undefined, { path: f.hub });
+      assert.equal(result.exit, 3, JSON.stringify(result.findings));
+      assert.ok(codes(result).includes("E_HUB_COMMANDS_SPEC_INVALID"));
+      assert.equal(readFileSync(f.skill, "utf8"), original);
+      assert.ok(
+        codes(await lintSkill(undefined, { path: f.hub })).includes("E_HUB_COMMANDS_SPEC_INVALID"),
+      );
+    }
+  }
+});
+
+it("Markdown link text and backticks in command and flag usages stay inert", async (t) => {
+  const f = fixture(t);
+  writeFileSync(
+    f.usage,
+    'name "toy"\nabout "Toy CLI"\ncmd "run`[escape](../../other)" {\n  help "Run."\n  flag "--bad`[escape](../../other)" help="Bad flag."\n}\n',
+  );
+  const result = await generateHubCommands(undefined, { path: f.hub });
+  assert.equal(result.exit, 0, JSON.stringify(result.findings));
+  const bytes = readFileSync(f.skill, "utf8");
+  assert.match(bytes, /`` toy run`\[escape\]\(\.\.\/\.\.\/other\) ``/);
+  const report = await lintSkill(undefined, { path: f.hub });
+  assert.equal(report.exit, 0, JSON.stringify(report.findings));
+  assert.equal(report.data.links, 0);
+  assert.equal((await generateHubCommands(undefined, { path: f.hub })).data.changed, false);
+  assert.equal(readFileSync(f.skill, "utf8"), bytes);
+});
+
+it("--path rejects symlink hubs and ancestor aliases without modifying target", async (t) => {
+  const f = fixture(t);
+  const alias = join(f.root, "alias");
+  symlinkSync(f.hub, alias, "dir");
+  const parentAlias = join(f.root, "alias-skills");
+  symlinkSync(join(f.root, "skills"), parentAlias, "dir");
+  const original = readFileSync(f.skill, "utf8");
+  for (const path of [alias, join(parentAlias, "toy")]) {
+    const result = await generateHubCommands(undefined, { path });
+    assert.equal(result.exit, 3, JSON.stringify(result.findings));
+    assert.ok(codes(result).includes("E_HUB_COMMANDS_IO"));
+    assert.equal(readFileSync(f.skill, "utf8"), original);
+  }
 });
 
 it("missing, duplicate and reversed markers refuse without any write", async (t) => {
