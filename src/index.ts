@@ -152,6 +152,11 @@ export {
   resolveHostIdentity,
 } from "./core/host-identity.js";
 export {
+  type GenerateHubCommandsOptions,
+  generateHubCommands,
+  renderHubCommands,
+} from "./core/hub-commands.js";
+export {
   HUB_SIZE_LIMIT,
   type HubLintData,
   type HubLintOptions,

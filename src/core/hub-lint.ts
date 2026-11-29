@@ -5,6 +5,7 @@ import { isWithin } from "./content.js";
 import { discoverRegistry } from "./discovery.js";
 import { fail, SkillexError } from "./error.js";
 import { inspectPath } from "./filesystem.js";
+import { inspectHubCommands } from "./hub-commands.js";
 import { isSkillName } from "./manifest.js";
 import { parseSkillMetadata } from "./metadata.js";
 import { ownedSkill, ownedSource } from "./owned-sources.js";
@@ -494,6 +495,18 @@ export async function lintHub(
       "No registry was available, so skill references were not checked.",
       skillFile,
       "Run skill lint inside a catalog checkout or pass --registry-root.",
+    );
+
+  const commandBlock = await inspectHubCommands(directory);
+  findings.push(
+    ...commandBlock.findings.filter((item) => item.code !== "I_HUB_COMMANDS_SPEC_MISSING"),
+  );
+  if (commandBlock.next !== null && commandBlock.next !== commandBlock.original)
+    add(
+      "W_HUB_COMMANDS_DRIFT",
+      "The generated command block differs from usage.kdl.",
+      skillFile,
+      "Run skillex skill commands <name> (or --path <hub>) to regenerate it.",
     );
 
   return {

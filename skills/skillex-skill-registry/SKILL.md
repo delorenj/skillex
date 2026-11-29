@@ -8,6 +8,76 @@ description: Operate the Skillex catalog, reference-only sets and packs, skill m
 - `github.com/delorenj/skills` is the canonical source for Skillex skills.
 - The skills are tracked as submodule `all-skills` inside the Skillex repository.
 
+## Generated CLI commands
+
+The list below is derived from this hub's `usage.kdl` by `skillex skill commands --path skills/skillex-skill-registry`. Regenerate the KDL from the built CLI's `--usage-spec` when its registrations change; `skillex skill lint --path skills/skillex-skill-registry` reports drift.
+
+<!-- skillex:commands:start -->
+- `skillex` — `--usage-spec`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex skill` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex skill list` — `--query <QUERY>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex skill show` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex skill create` — `--description <DESCRIPTION>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex skill import` — `--name <NAME>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex skill commands` — `--path <PATH>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex skill lint` — `--path <PATH>`, `--max-lines <MAX_LINES>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex graph` — `--context <CONTEXT>`, `--focus <FOCUS>`, `--depth <DEPTH>`, `--no-lint`, `--lint-wild`, `--html <HTML>`, `--serve`, `--listen <LISTEN>`, `--hermes-root <HERMES_ROOT>`, `--hermes-agent <HERMES_AGENT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex set` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex set list` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex set show` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex set create` — `--dry-run`, `--from-root <FROM_ROOT>`, `--from <FROM>`, `--import`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex set add` — `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex set remove` — `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex pack` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex pack list` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex pack show` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex pack create` — `--description <DESCRIPTION>`, `--dry-run`, `--from-root <FROM_ROOT>`, `--from <FROM>`, `--import`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V`, `--version <VERSION>`
+- `skillex pack add` — `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex pack remove` — `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex pack verify` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex bmad` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex bmad freeze` — `--dry-run`, `--replace`, `--no-commands`, `--state-home <STATE_HOME>`, `--timeout-ms <TIMEOUT_MS>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V`, `--version <VERSION>`
+- `skillex bmad status` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex bmad explain` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex bmad spec` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex bmad spec build` — `--client <CLIENT>`, `--project-name <PROJECT_NAME>`, `--core <CORE>`, `--spec-path <SPEC_PATH>`, `--include-observed-runtime`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex bmad plan` — `--adopt-committed-runtime`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex bmad apply` — `--adopt-committed-runtime`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex init` — `--scope <SCOPE>`, `-g --global`, `--project <PROJECT>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex enable` — `--scope <SCOPE>`, `-g --global`, `--project <PROJECT>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex disable` — `--scope <SCOPE>`, `-g --global`, `--project <PROJECT>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex inherit` — `--project <PROJECT>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex normalize` — `--base-set <BASE_SET>`, `--apply`, `--scope <SCOPE>`, `-g --global`, `--project <PROJECT>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex import` — `--name <NAME>`, `--ref <REF>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex add` — `-p --project <PROJECT>`, `-g --global`, `--name <NAME>`, `--ref <REF>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex sync` — `--scope <SCOPE>`, `--project <PROJECT>`, `--dry-run`, `--exit-code`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex status` — `--scope <SCOPE>`, `--project <PROJECT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex explain` — `--scope <SCOPE>`, `--project <PROJECT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex doctor` — `--scope <SCOPE>`, `--project <PROJECT>`, `--sources-only`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex vendor` — `--source <SOURCE>`, `--checkout <CHECKOUT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex vendor list` — `--source <SOURCE>`, `--checkout <CHECKOUT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex vendor show` — `--source <SOURCE>`, `--checkout <CHECKOUT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex vendor status` — `--source <SOURCE>`, `--checkout <CHECKOUT>`, `--upstream`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex vendor sync` — `--source <SOURCE>`, `--checkout <CHECKOUT>`, `--dry-run`, `--adopt`, `--discard-local-edits`, `--prune`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex profile` — `--hermes-root <HERMES_ROOT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex profile list` — `--hermes-root <HERMES_ROOT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex profile show` — `--hermes-root <HERMES_ROOT>`, `--project <PROJECT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex profile sync` — `--hermes-root <HERMES_ROOT>`, `--project <PROJECT>`, `--dry-run`, `--skillex-only`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex migrate` — `--apply`, `--scope <SCOPE>`, `--project <PROJECT>`, `--profile <PROFILE>`, `--hermes-root <HERMES_ROOT>`, `--mapping <MAPPING>`, `--sources-file <SOURCES_FILE>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex integrations` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex integrations retire-mise` — `--project <PROJECT>`, `-g --global`, `--file <FILE>`, `--dry-run`, `--apply`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex clients` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex clients parity` — `--project <PROJECT>`, `--profile <PROFILE>`, `--hermes-root <HERMES_ROOT>`, `--kimi-dialect <KIMI_DIALECT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex clients isolate` — `--client <CLIENT>`, `--project <PROJECT>`, `--override-permissions`, `--dry-run`, `--apply`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex clients unisolate` — `--client <CLIENT>`, `--project <PROJECT>`, `--override-permissions`, `--dry-run`, `--apply`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex clients verify` — `--client <CLIENT>`, `--project <PROJECT>`, `--session <SESSION>`, `--agent <AGENT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex root` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex root adopt` — `--project <PROJECT>`, `--map <MAP>`, `--replace-pack <REPLACE_PACK>`, `--replace-prefix <REPLACE_PREFIX>`, `--dry-run`, `--apply`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex receipt` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex receipt list` — `--state <STATE>`, `--namespace <NAMESPACE>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex receipt retire` — `--all-stale`, `--dry-run`, `--apply`, `--force`, `--backup-dir <BACKUP_DIR>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+<!-- skillex:commands:end -->
+
 ## Global availability — user-confirmed 2026-10-27
 
 Global skills are available to EVERY employee, regardless of role, profile,

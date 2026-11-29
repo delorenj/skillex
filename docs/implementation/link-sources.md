@@ -211,6 +211,16 @@ skills root holds more than one skill is `E_HUB_COUNT` (link) or
 `W_SOURCE_HUB_COUNT` (vendor); an unmapped checkout is
 `W_SOURCE_CHECKOUT_ABSENT` (map it in `~/.config/skillex/sources.local.toml`).
 
+## Generated command blocks (SKRILL-61)
+
+A CLI-owning hub opts in by keeping a valid `usage.kdl` alongside its `SKILL.md` and placing **exactly one** `<!-- skillex:commands:start -->` / `<!-- skillex:commands:end -->` pair in that file. The spec uses the [usage KDL format](https://usage.jdx.dev/). Skillex runs `usage lint -W` and `usage generate json -f` to parse it, then emits a deterministic root/recursive-command list with each command's registered flag usages. The output replaces only bytes between the markers; text before and after them is preserved. `usage` must be on PATH or accessible through `mise exec -- usage`; there is no handwritten fallback.
+
+Run `skillex skill commands <name> --dry-run --json` to preview a registry-declared **link-mode** source; omit `--dry-run` to write its owning checkout. For a hub not declared as link-mode, use `--path <hub>` instead. In this checkout, Skillex's own hub is currently a vendored declaration, so dogfood via `node dist/cli.js skill commands --path skills/skillex-skill-registry`. Refresh `skills/skillex-skill-registry/usage.kdl` from `node dist/cli.js --usage-spec` after CLI registration changes, then regenerate the block. No source declaration or activation changes are needed.
+
+Absent spec: `I_HUB_COMMANDS_SPEC_MISSING` skip on the generator (ordinary lint silently skips non-CLI hubs). Invalid or unreadable spec: `E_HUB_COMMANDS_SPEC_INVALID` refusal. Missing, duplicate or reversed markers: `E_HUB_COMMANDS_MARKERS` refusal. Lint compares the same parsed rendering; stale blocks yield `W_HUB_COMMANDS_DRIFT` and exit 6 when no error is present. Existing unrelated lint findings remain; an error still exits 3. Check mode is `skillex skill lint <name>` or `--path <hub>`. No markers are inserted automatically.
+
+**Consumer adoption inventory (not an authorization to edit those repos):** `all-skills/sources.toml` currently declares link-mode hubs `heyma`, `vinyl`, `product-engineering`, `monetization` (storefront), and the `lost-things-forge` skills. Each owner must decide whether it exposes a CLI and, if so, supply its own `usage.kdl` from the actual CLI, marker pair, generator invocation and regression checks. Skillex's own hub is the proven local adopter; no claim is made that the other checkouts already have suitable specs or that the multi-skill `lost-things-forge` source complies with the one-hub topology. Return this inventory to 33god-pm for owner-directed adoption rather than modifying foreign hubs.
+
 ## Hub lint (`skillex skill lint`)
 
 `skillex skill lint <name>` lints a declared repo-owned hub in its owning

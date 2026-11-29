@@ -2,8 +2,9 @@
 title: 'SKRILL-61: Generate hub command blocks and detect usage drift'
 type: 'feature'
 created: '2026-11-28'
-status: 'draft'
+status: 'in-review'
 review_loop_iteration: 0
+baseline_commit: '5da62273171f3ad36e3aac8b9632a0d4e6793f70'
 context: []
 ---
 
@@ -44,10 +45,10 @@ context: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/core/hub-commands.ts`, `src/cli.ts`, `src/index.ts` — implement read/render/preview/apply for declared hubs and explicit local hub path with safe markers and clear diagnostics.
-- [ ] `src/core/hub-lint.ts` — compare generated blocks to spec and add drift findings while retaining other lint checks.
-- [ ] `tests/node/hub-commands.test.mjs`, `tests/node/hub-lint.test.mjs` — test all matrix rows, registry resolution and real CLI command/flag changes.
-- [ ] `skills/skillex-skill-registry/SKILL.md`, a colocated spec, and `docs/implementation/link-sources.md` — dogfood a generated block; document CLI contract and adoption inventory.
+- [x] `src/core/hub-commands.ts`, `src/cli.ts`, `src/index.ts` — implement read/render/preview/apply for declared hubs and explicit local hub path with safe markers and clear diagnostics.
+- [x] `src/core/hub-lint.ts` — compare generated blocks to spec and add drift findings while retaining other lint checks.
+- [x] `tests/node/hub-commands.test.mjs`, `tests/node/hub-lint.test.mjs` — test all matrix rows, registry resolution and real CLI command/flag changes.
+- [x] `skills/skillex-skill-registry/SKILL.md`, a colocated spec, and `docs/implementation/link-sources.md` — dogfood a generated block; document CLI contract and adoption inventory.
 
 **Acceptance Criteria:**
 - Given a registry-declared CLI hub with a valid usage spec, when regeneration runs twice, then both runs produce identical bytes and preserve text outside the block.

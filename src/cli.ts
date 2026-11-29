@@ -20,6 +20,7 @@ import { parseDepth, parseFocus, startSkillGraphServer } from "./core/skill-grap
 import {
   createSkill,
   ExitCode,
+  generateHubCommands,
   importSkill,
   lintSkill,
   listSkills,
@@ -221,6 +222,26 @@ skill
       ...(dryRun === undefined ? {} : { dryRun }),
     });
     emit(result, mutationText(result.data, result.ok));
+  });
+
+skill
+  .command("commands [name]")
+  .description("Regenerate a hub's marked command block from its usage.kdl spec.")
+  .option("--path <dir>", "Use a local owning hub instead of a declared link-source name.")
+  .option("--dry-run", "Preview whether the block would change without writing.")
+  .action(async (name: string | undefined, _local, command: Command) => {
+    const { path, dryRun } = command.optsWithGlobals<CliOptions>();
+    const result = await generateHubCommands(name, {
+      ...registryOptions(command),
+      ...(path === undefined ? {} : { path }),
+      ...(dryRun === undefined ? {} : { dryRun }),
+    });
+    emit(
+      result,
+      result.data
+        ? `${result.data.skipped ? "Skipped" : result.data.changed ? "Changed" : "Unchanged"}: ${result.data.path}\n`
+        : "",
+    );
   });
 
 skill

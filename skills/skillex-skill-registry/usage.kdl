@@ -1,0 +1,844 @@
+name skillex
+bin skillex
+version "0.5.1"
+about "Manage the canonical skill catalog and agent activation roots."
+usage "[options] [command]"
+flag --usage-spec help="Print the usage specification."
+flag --json help="Emit a structured result on stdout."
+flag --registry-root help="Use this local registry checkout for catalog operations." {
+	arg <REGISTRY_ROOT>
+}
+flag "-V --version" help="Show the installed package version."
+cmd skill help="Browse, author and lint skills: wild and vendored skills in all-skills/, repo-owned hubs in their owning repositories (ADR-0002)." {
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd list help="List canonical names from all-skills/ and repo-owned link sources, with owner, provenance and composition references." {
+		flag --query help="Filter canonical names and descriptions." {
+			arg <QUERY>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd show help="Inspect a canonical definition (catalog or repo-owned), its owner, provenance, and sets or packs that reference it." {
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <name>
+	}
+	cmd create help="Create a new wild skill in all-skills/. A skill about a codebase belongs in that repository's hub instead." {
+		flag --description help="Describe when an agent should use this skill." {
+			arg <DESCRIPTION>
+		}
+		flag --dry-run help="Validate and show the intended catalog changes."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <name>
+	}
+	cmd import help="Copy a local skill and its support files into a new canonical catalog name." {
+		flag --name help="Name of the new canonical definition." required=#true {
+			arg <NAME>
+		}
+		flag --dry-run help="Validate and show the complete import plan."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <path>
+	}
+	cmd commands help="Regenerate a hub's marked command block from its usage.kdl spec." {
+		flag --path help="Use a local owning hub instead of a declared link-source name." {
+			arg <PATH>
+		}
+		flag --dry-run help="Preview whether the block would change without writing."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg "[name]" required=#false
+	}
+	cmd lint help="Lint a repo-owned hub (ADR-0002 §6) by its declared name, or any hub directory with --path." {
+		flag --path help="Lint this hub directory instead of a declared name." {
+			arg <PATH>
+		}
+		flag --max-lines help="SKILL.md line budget before W_HUB_SIZE (default 500)." {
+			arg <MAX_LINES>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg "[name]" required=#false
+	}
+}
+cmd graph help="Map the skills a context can load, read from disk now: in a project, its bound PM's view (Hermes' own resolver); elsewhere, the global roots. Shows hubs, vendored, wild and local skills, sub-skills, sets, packs and sources, what each routes to, and hub lint." {
+	flag --context help="auto (default: a Hermes session's profile, else the project's bound PM, else the project manifest, else global), catalog, global, project:<dir> or profile:<name>." {
+		arg <CONTEXT>
+	}
+	flag --focus help="Only these skills, hubs, sets or packs (comma-separated or repeated; * globs) and their neighbourhood." var=#true {
+		arg <FOCUS>
+	}
+	flag --depth help="Hops around --focus (default 1; 0 or all = unbounded)." {
+		arg <DEPTH>
+	}
+	flag --no-lint help="Skip per-node hub lint (structure only)." negate=--lint
+	flag --lint-wild help="Also lint wild skills (default: hubs and vendored skills only)."
+	flag --html help="Also write a self-contained interactive snapshot of the graph to this file." {
+		arg <HTML>
+	}
+	flag --serve help="Serve the live graph: every page load reads the skill roots again (?context=&focus=&depth=)."
+	flag --listen help="Address for --serve (default 127.0.0.1:18799)." {
+		arg <LISTEN>
+	}
+	flag --hermes-root help="Hermes installation root for profile contexts." {
+		arg <HERMES_ROOT>
+	}
+	flag --hermes-agent help="hermes-agent checkout whose resolver reads profile contexts." {
+		arg <HERMES_AGENT>
+	}
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+}
+cmd set help="Manage composable canonical references under the registry's sets/ directory." {
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd list help="List available sets and their canonical members." {
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd show help="Inspect a set and the canonical definitions it references." {
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <name>
+	}
+	cmd create help="Create a reference-only set in the selected registry." {
+		flag --dry-run help="Validate and show the intended source changes."
+		flag --from-root help="Existing local skill root whose entries become member references; definitions are never imported." {
+			arg <FROM_ROOT>
+		}
+		flag --from help="Explicit source (an existing local skill directory or root, or a Git remote URL cloned once at its pinned commit) to reference members from. Repeatable." default="" {
+			arg <FROM>
+		}
+		flag --import help="Import source skills that have no canonical definition under their source names instead of refusing."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <name>
+	}
+	cmd add help="Add canonical references to a set." {
+		flag --dry-run help="Validate and show the complete membership plan."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <name>
+		arg <skills>… var=#true
+	}
+	cmd remove help="Remove canonical references from a set." {
+		flag --dry-run help="Validate and show the complete membership plan."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <name>
+		arg <skills>… var=#true
+	}
+}
+cmd pack help="Manage versioned exclusive loadouts under the registry's packs/ directory." {
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd list help="List available pack versions and their canonical members." {
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd show help="Inspect NAME or NAME@VERSION; an unpinned name selects its latest local version." {
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <ref>
+	}
+	cmd create help="Create a reference-only pack version with an authoritative membership manifest." {
+		flag --description help="Describe this complete skill loadout." {
+			arg <DESCRIPTION>
+		}
+		flag --dry-run help="Validate and show the intended source changes."
+		flag --from-root help="Existing local skill root whose entries become member references; definitions are never imported." {
+			arg <FROM_ROOT>
+		}
+		flag --from help="Explicit source (an existing local skill directory or root, or a Git remote URL cloned once at its pinned commit) to reference members from. Repeatable." default="" {
+			arg <FROM>
+		}
+		flag --import help="Import source skills that have no canonical definition under their source names instead of refusing."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag -V help="Show the installed package version."
+		flag --version help="Composition version to create." required=#true {
+			arg <VERSION>
+		}
+		arg <name>
+	}
+	cmd add help="Add canonical members and update this pack's reference links." {
+		flag --dry-run help="Validate and show the complete manifest and link plan."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <ref>
+		arg <skills>… var=#true
+	}
+	cmd remove help="Remove canonical members and update this pack's reference links." {
+		flag --dry-run help="Validate and show the complete manifest and link plan."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <ref>
+		arg <skills>… var=#true
+	}
+	cmd verify help="Check canonical ownership and agreement between the manifest and generated links." {
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <ref>
+	}
+}
+cmd bmad help="Freeze legacy BMAD skills/commands into a versioned reference-only registry pack and inspect their traceability." {
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd freeze help="Import the BMAD-enabled project's rendered skills into all-skills/ and publish packs/bmad/<version> with per-client command copies. Offline, idempotent, guarded." {
+		flag --dry-run help="Plan and validate without writing."
+		flag --replace help="Explicitly switch previously frozen canonical skills to this source version; differing foreign bodies are still refused."
+		flag --no-commands help="Skip per-client command copies." negate=--commands
+		flag --state-home help="State directory for the shared catalog lock." {
+			arg <STATE_HOME>
+		}
+		flag --timeout-ms help="Lock acquisition timeout in milliseconds." {
+			arg <TIMEOUT_MS>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag -V help="Show the installed package version."
+		flag --version help="Pack version to create (default: the source installation.version)." {
+			arg <VERSION>
+		}
+		arg <source>
+	}
+	cmd status help="Read-only BMAD traceability: canonical baselines, drift, pack membership, and undeclared pack children." {
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd explain help="Explain one canonical BMAD skill's provenance, baseline digest, and references." {
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <name>
+	}
+	cmd spec subcommand_required=#true help="Build a validated offline pinned BMAD installation specification." {
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		cmd build help="Pin a frozen bmad pack + explicit runtime support root into a versioned, content-addressed specification JSON." {
+			flag --client help="Native client adapter to include (repeatable)." default="" {
+				arg <CLIENT>
+			}
+			flag --project-name help="Explicit project name for the materialized runtime config." {
+				arg <PROJECT_NAME>
+			}
+			flag --core help="Extra [core] config key for the materialized config.toml (repeatable)." default="" {
+				arg <CORE>
+			}
+			flag --spec-path help="Write the specification JSON to this path." {
+				arg <SPEC_PATH>
+			}
+			flag --include-observed-runtime help="Also materialize _bmad/ paths observed but not declared in the source files-manifest (explicit policy; default: declared closure only)."
+			flag --json help="Emit a structured result on stdout."
+			flag --registry-root help="Use this local registry checkout." {
+				arg <REGISTRY_ROOT>
+			}
+			flag "-V --version" help="Show the installed package version."
+			arg <packRef>
+			arg <runtimeRoot>
+		}
+	}
+	cmd plan help="Validate a specification against a project and emit the desired-state graph without writing." {
+		flag --adopt-committed-runtime help="Preserve existing committed installer runtime paths without taking ownership (pilot only)."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <projectRoot>
+		arg <specPath>
+	}
+	cmd apply help="Materialize a validated specification into a project (runtime support + canonical activation)." {
+		flag --adopt-committed-runtime help="Preserve existing committed installer runtime paths without taking ownership (pilot only)."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <projectRoot>
+		arg <specPath>
+	}
+}
+cmd init help="Create .agents/skills.json without replacing an existing selection. New projects inherit global skills; init creates only the manifest." {
+	flag --scope help="Choose the single scope to change." {
+		arg <SCOPE> {
+			choices global project
+		}
+	}
+	flag "-g --global" help="Select the global scope (~/.agents/skills.json)."
+	flag --project help="Select this project explicitly." {
+		arg <PROJECT>
+	}
+	flag --dry-run help="Preview manifest and activation changes without writing."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+}
+cmd enable help="Enable a selection and immediately reconcile one scope. A set replaces the scope root; packs and skills add member links (deriving a scope-owned set when a shared set is already selected). Default: nearest project manifest, otherwise global." {
+	flag --scope help="Choose the single scope to change." {
+		arg <SCOPE> {
+			choices global project
+		}
+	}
+	flag "-g --global" help="Select the global scope (~/.agents/skills.json)."
+	flag --project help="Select this project explicitly." {
+		arg <PROJECT>
+	}
+	flag --dry-run help="Preview manifest and activation changes without writing."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	arg <kind> help="Selection kind." {
+		choices skill set pack
+	}
+	arg <reference> help="Canonical name, set name, or pack name with an optional @version."
+}
+cmd disable help="Disable a selection and immediately reconcile one scope. A set replaces the scope root; packs and skills add member links (deriving a scope-owned set when a shared set is already selected). Default: nearest project manifest, otherwise global." {
+	flag --scope help="Choose the single scope to change." {
+		arg <SCOPE> {
+			choices global project
+		}
+	}
+	flag "-g --global" help="Select the global scope (~/.agents/skills.json)."
+	flag --project help="Select this project explicitly." {
+		arg <PROJECT>
+	}
+	flag --dry-run help="Preview manifest and activation changes without writing."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	arg <kind> help="Selection kind." {
+		choices skill set pack
+	}
+	arg <reference> help="Canonical name, set name, or pack name with an optional @version."
+}
+cmd inherit help="Change global-skill inheritance and immediately reconcile the selected project." {
+	flag --project help="Select this project instead of the nearest manifest." {
+		arg <PROJECT>
+	}
+	flag --dry-run help="Preview manifest and activation changes without writing."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	arg <mode> help="Whether the project inherits global skills." {
+		choices on off
+	}
+}
+cmd normalize help="Inventory one scope's selection (even in legacy states ordinary sync refuses), fold it into deterministic exact-membership set/pack references, and preview or apply the repair. Default target: nearest project manifest, otherwise global." {
+	flag --base-set help="Choose an explicit base for legacy sets or exact captured-set decomposition." {
+		arg <BASE_SET>
+	}
+	flag --apply help="Apply the planned repair (default is a write-free preview)."
+	flag --scope help="Choose the single scope to change." {
+		arg <SCOPE> {
+			choices global project
+		}
+	}
+	flag "-g --global" help="Select the global scope (~/.agents/skills.json)."
+	flag --project help="Select this project explicitly." {
+		arg <PROJECT>
+	}
+	flag --dry-run help="Preview manifest and activation changes without writing."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+}
+cmd import help="Copy a skill subtree (SKILL.md plus support files) from a GitHub tree URL, a Git remote, or a local directory into all-skills/ as one canonical definition. Never overwrites an existing name." {
+	flag --name help="Canonical name to import under (default: derived from the source)." {
+		arg <NAME>
+	}
+	flag --ref help="Resolve this exact branch or tag for a remote source." {
+		arg <REF>
+	}
+	flag --dry-run help="Plan the catalog copy without writing anything."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	arg <source>
+}
+cmd add help="Import a skill if it has no canonical definition yet, then enable it in one scope: the current project by default (initialized from its checkout root when needed), -p/--project PATH to choose one, -g/--global for the global scope." {
+	flag "-p --project" help="Select this project scope explicitly." {
+		arg <PROJECT>
+	}
+	flag "-g --global" help="Select the global scope instead of a project."
+	flag --name help="Canonical name to import under (default: derived from the source)." {
+		arg <NAME>
+	}
+	flag --ref help="Resolve this exact branch or tag for a remote source." {
+		arg <REF>
+	}
+	flag --dry-run help="Plan the import and activation without writing anything."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	arg <source>
+}
+cmd sync help="Reconcile .agents/skills and supported CLI aliases from .agents/skills.json. By default, update global and the nearest project scope." {
+	flag --scope help="Choose activation roots to update." {
+		arg <SCOPE> {
+			choices auto global project both
+		}
+	}
+	flag --project help="Use this project's existing manifest instead of discovery." {
+		arg <PROJECT>
+	}
+	flag --dry-run help="Show the complete link, alias, and receipt plan without writing."
+	flag --exit-code help="With --dry-run, return exit 6 when changes are needed."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+}
+cmd status help="Inspect desired skills, actual activation, ownership, and CLI reachability without writing. Auto inspects global and the nearest project; drift exits 6." {
+	flag --scope help="Inspect auto, global, project, or both scopes (default: auto)." {
+		arg <SCOPE> {
+			choices auto global project both
+		}
+	}
+	flag --project help="Inspect this project explicitly." {
+		arg <PROJECT>
+	}
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+}
+cmd explain help="Explain a canonical skill's declarations, exclusions, pack dormancy, blockers, and CLI reachability without writing." {
+	flag --scope help="Inspect auto, global, project, or both scopes (default: auto)." {
+		arg <SCOPE> {
+			choices auto global project both
+		}
+	}
+	flag --project help="Inspect this project explicitly." {
+		arg <PROJECT>
+	}
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	arg <name>
+}
+cmd doctor help="Inspect source topology, provenance, activation, and legacy writer evidence without repairing or writing files." {
+	flag --scope help="Inspect auto, global, project, or both scopes (default: auto)." {
+		arg <SCOPE> {
+			choices auto global project both
+		}
+	}
+	flag --project help="Inspect this project explicitly." {
+		arg <PROJECT>
+	}
+	flag --sources-only help="Check source declarations and topology; omit activation and runtime checks."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+}
+cmd vendor help="Inspect and import pinned upstream skills using available local Git checkouts." {
+	flag --source help="Select a declared source (repeat for multiple sources)." {
+		arg <SOURCE>
+	}
+	flag --checkout help="Use this local checkout for an ID (repeat for distinct IDs)." {
+		arg <CHECKOUT>
+	}
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd list help="List source declarations and local checkout locations without fetching." {
+		flag --source help="Select a declared source (repeat for multiple sources)." {
+			arg <SOURCE>
+		}
+		flag --checkout help="Use this local checkout for an ID (repeat for distinct IDs)." {
+			arg <CHECKOUT>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd show help="Inspect a source declaration and its recorded catalog members." {
+		flag --source help="Select a declared source (repeat for multiple sources)." {
+			arg <SOURCE>
+		}
+		flag --checkout help="Use this local checkout for an ID (repeat for distinct IDs)." {
+			arg <CHECKOUT>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <source>
+	}
+	cmd status help="Verify catalog bytes and modes against provenance receipts without requiring upstream checkouts." {
+		flag --source help="Select a declared source (repeat for multiple sources)." {
+			arg <SOURCE>
+		}
+		flag --checkout help="Use this local checkout for an ID (repeat for distinct IDs)." {
+			arg <CHECKOUT>
+		}
+		flag --upstream help="Also compare recorded commits with pins available in local Git checkouts."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd sync help="Stage and import pinned committed skill trees offline; ordinary sync preserves unmanaged and locally edited content." {
+		flag --source help="Select a declared source (repeat for multiple sources)." {
+			arg <SOURCE>
+		}
+		flag --checkout help="Use this local checkout for an ID (repeat for distinct IDs)." {
+			arg <CHECKOUT>
+		}
+		flag --dry-run help="Plan and validate all changes without writing or recovering pending operations."
+		flag --adopt help="Adopt unmanaged real catalog directories; differing content also requires --discard-local-edits."
+		flag --discard-local-edits help="Explicitly replace local content that differs from its baseline or adopted upstream tree."
+		flag --prune help="Remove unedited recorded members absent from successfully inspected selected sources."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+}
+cmd profile help="Inspect and sync Hermes profiles while preserving their real skills directories." {
+	flag --hermes-root help="Use this Hermes installation's profile root." {
+		arg <HERMES_ROOT>
+	}
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd list help="List Hermes profiles and observed projection state without writing." {
+		flag --hermes-root help="Use this Hermes installation's profile root." {
+			arg <HERMES_ROOT>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd show help="Inspect a named profile; use an explicit or previously recorded project, never CWD." {
+		flag --hermes-root help="Use this Hermes installation's profile root." {
+			arg <HERMES_ROOT>
+		}
+		flag --project help="Preview this project's selection with global skills." {
+			arg <PROJECT>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <name>
+	}
+	cmd sync help="Link global and project selections into a named profile; profile-owned entries win." {
+		flag --hermes-root help="Use this Hermes installation's profile root." {
+			arg <HERMES_ROOT>
+		}
+		flag --project help="Select the project whose skills join the global selection." required=#true {
+			arg <PROJECT>
+		}
+		flag --dry-run help="Preview links, preserved entries, and receipts without writing or recovering."
+		flag --skillex-only help="Persist strict catalog-only ownership; refuse local skills and external discovery."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg <name>
+	}
+}
+cmd migrate help="Preview legacy catalog conversion; select --scope global or --project PATH for activation migration." {
+	flag --apply help="Apply ready migration items and record verification; preview is the default."
+	flag --scope help="Migrate an explicit global or project scope; no ambient scope is selected." {
+		arg <SCOPE>
+	}
+	flag --project help="Migrate this project's manifest and activation roots." {
+		arg <PROJECT>
+	}
+	flag --profile help="Migrate this Hermes skills root, with --project PATH for its explicit association." {
+		arg <PROFILE>
+	}
+	flag --hermes-root help="Select the Hermes installation for a named profile." {
+		arg <HERMES_ROOT>
+	}
+	flag --mapping help="Read explicit version 1 name, reference, pack, wrapper, and manifest choices." {
+		arg <MAPPING>
+	}
+	flag --sources-file help="Onboard this prepared upstream declaration when the catalog has none." {
+		arg <SOURCES_FILE>
+	}
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+}
+cmd integrations help="Inspect and remediate retired skill integration writers." {
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd retire-mise help="Remove obsolete skill-operation mise tasks and their call edges. Preview by default; use skillex directly." {
+		flag --project help="Inspect only this project's mise config files; default: current directory." {
+			arg <PROJECT>
+		}
+		flag "-g --global" help="Inspect the user's global mise config files, not any project."
+		flag --file help="Inspect one explicit mise TOML source file." {
+			arg <FILE>
+		}
+		flag --dry-run help="Preview task removals without writing (default)."
+		flag --apply help="Apply the reviewed task removals; preserve unrelated configuration."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+}
+cmd clients help="Project-local visibility and read-only cross-client parity diagnostics." {
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd parity help="Read-only global + project skill membership and bounded Claude/Codex/Kimi/Hermes filesystem audit; runtime remains unverified." {
+		flag --project help="Explicit project scope to inspect." required=#true {
+			arg <PROJECT>
+		}
+		flag --profile help="Explicit Hermes profile to inspect (not the ambient default)." required=#true {
+			arg <PROFILE>
+		}
+		flag --hermes-root help="Explicit Hermes installation root." {
+			arg <HERMES_ROOT>
+		}
+		flag --kimi-dialect help="Kimi evidence model: code-2.1 or python-1.47 (not binary auto-detection)." default=code-2.1 {
+			arg <KIMI_DIALECT>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd isolate help="Plan/apply selected-set skill permissions without changing any global config or root." {
+		flag --client help="Client adapter: opencode." required=#true {
+			arg <CLIENT>
+		}
+		flag --project help="Project whose selected set is authoritative." required=#true {
+			arg <PROJECT>
+		}
+		flag --override-permissions help="Explicitly authorize overriding shared skill permissions locally; never agent overrides."
+		flag --dry-run help="Preview without writing (default)."
+		flag --apply help="Atomically apply the reviewed project-local change."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd unisolate help="Remove only receipt-owned isolation rules, including after unsetting a project set." {
+		flag --client help="Client adapter: opencode." required=#true {
+			arg <CLIENT>
+		}
+		flag --project help="Project whose selected set is authoritative." required=#true {
+			arg <PROJECT>
+		}
+		flag --override-permissions help="Explicitly authorize overriding shared skill permissions locally; never agent overrides."
+		flag --dry-run help="Preview without writing (default)."
+		flag --apply help="Atomically apply the reviewed project-local change."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd verify help="Evaluate registered skills using an existing probe session's actual permission service; no inference or session creation. Ask results may create pending permission requests." {
+		flag --client help="Client adapter: opencode." required=#true {
+			arg <CLIENT>
+		}
+		flag --project help="Project whose selected set is authoritative." required=#true {
+			arg <PROJECT>
+		}
+		flag --session help="Existing dedicated probe session at this project's exact location." required=#true {
+			arg <SESSION>
+		}
+		flag --agent help="Agent whose effective permissions are evaluated." default=build {
+			arg <AGENT>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+}
+cmd root help="Bounded project-root ownership and explicit canonical mapping remedies." {
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd adopt help="Adopt verified canonical links; explicit mappings or paired pinned-pack replacement preserve the entire original root outside discovery. No manifests, project runtime, or client aliases change." {
+		flag --project help="Adopt only this project's existing real .agents/skills root." required=#true {
+			arg <PROJECT>
+		}
+		flag --map help="Explicit canonical identity mapping; repeat for each broken/foreign entry. Real content must be byte-equivalent." default="" {
+			arg <MAP>
+		}
+		flag --replace-pack help="Explicit pinned family replacement, ONLY with --replace-prefix NAME-. Replaces matching real skills; retires nonmembers into whole-root quarantine and adds missing pack links." {
+			arg <REPLACE_PACK>
+		}
+		flag --replace-prefix help="Exact pack family plus '-' (at least three family characters). Only real directories with matching SKILL.md frontmatter name qualify; symlinks still need ordinary verification/mapping." {
+			arg <REPLACE_PREFIX>
+		}
+		flag --dry-run help="Inventory and preflight without writing any state (default)."
+		flag --apply help="Apply a fully verified plan, or recover this project's recorded cutover."
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+}
+cmd receipt help="Inspect and retire inert activation and profile receipts." {
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd list help="List activation and profile receipts and whether each is valid, stale (root recreated), or orphan (root gone)." {
+		flag --state help="Show only receipts in this state." {
+			arg <STATE> {
+				choices valid stale orphan invalid foreign-host
+			}
+		}
+		flag --namespace help="Show only activation or profile receipts." {
+			arg <NAMESPACE> {
+				choices activations profiles
+			}
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+	}
+	cmd retire help="Retire stale or orphan receipts: back the JSON up, then remove it. Skill roots are never touched. Preview by default." {
+		flag --all-stale help="Select every stale and orphan receipt."
+		flag --dry-run help="Preview without writing (default)."
+		flag --apply help="Back up and remove the selected receipts."
+		flag --force help="Also retire a named receipt that is valid, pending, or unreadable."
+		flag --backup-dir help="Write backups here (default: <state>/skillex/retired-receipts/<UTC ts>-receipt-retire)." {
+			arg <BACKUP_DIR>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg "[targets]…" help="Receipt ids (8+ hex), project or scope paths, or skill root paths." required=#false var=#true
+	}
+}
