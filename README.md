@@ -160,6 +160,8 @@ The live graph runs as a user service and is published at <https://skills.delo.s
 
 Vendoring reads committed trees from available local upstream checkouts, preserves source pins and executable modes, and never clones or fetches implicitly. Use `vendor list`, `vendor show`, `vendor status`, and `vendor sync`; see the [vendoring contract](docs/implementation/cli-vendoring.md).
 
+Repo-owned hubs (link-mode sources, ADR-0002) are read from their owner's main checkout, which falls behind when work lands from worktrees. `skillex source refresh [name...] [--dry-run] [--no-fetch] [--json]` fetches each one and fast-forwards it only when that cannot disturb uncommitted work (never a stash, reset, rebase or merge commit); every skip names its reason. A global `reference-transaction` hook runs it on a local push and a Candybar runs it every 10 minutes; see [keeping checkouts current](docs/implementation/link-sources.md#keeping-checkouts-current-skillex-source-refresh).
+
 Hermes profiles keep real skill directories and their own content. Project targeting is explicit:
 
 ```sh
@@ -244,7 +246,7 @@ skillex receipt retire 3f9a1c2e --apply --backup-dir /safe/place
 
 Use `--json` for a schema-2 envelope with `schema`, `command`, `ok`, `exit`, `data`, and `findings`. Diagnostic output does not contaminate JSON stdout. Mutating commands support `--dry-run`; `migrate` previews by default and requires `--apply`. `sync --dry-run --exit-code` returns 6 for drift.
 
-Exit codes: 0 success, 1 execution failure, 2 invalid configuration or arguments, 3 refusal, 4 partial application, 5 lock contention, 6 drift, and 130 interruption. Receipts and locks live in XDG state outside the source repositories.
+Exit codes: 0 success, 1 execution failure, 2 invalid configuration or arguments, 3 refusal, 4 partial application, 5 lock contention, 6 drift, 75 transient failure (a network fetch; retry later), and 130 interruption. Receipts and locks live in XDG state outside the source repositories.
 
 ```sh
 npm ci

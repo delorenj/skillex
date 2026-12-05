@@ -1,0 +1,22 @@
+# Repo-owned skill hubs are link-mode sources (ADR-0002): ~/.agents/skills/<hub> links into the
+# owning repo's MAIN checkout, and agents land work from worktrees, so that checkout falls behind.
+# Every 10 minutes: `git fetch origin` each link-source checkout and fast-forward it, but only when
+# it is strictly behind on its default branch with no overlapping uncommitted work (it never stashes,
+# resets, rebases or merges). Pushes from this machine are handled at once by the global
+# reference-transaction hook (~/.agents/git/hooks); this clock covers pushes made elsewhere.
+# Skips for safety are reported in the result and exit 0; exit 75 is a transient fetch failure
+# (the next tick retries) and exit 1 a real error. Doc: docs/implementation/link-sources.md,
+# "Keeping checkouts current".
+[candybar]
+name = "skillex-source-refresh"
+description = "Fast-forward every repo-owned (link-mode) skill hub checkout to its upstream default branch when that is safe, so agents never read a stale hub"
+tags = ["skills", "maintenance", "skillex"]
+schedule = "*/10 * * * *"
+timezone = "America/New_York"
+enabled = false
+
+[candybar.runner]
+kind = "exec"
+argv = ["/home/delorenj/.local/bin/skillex", "source", "refresh", "--json"]
+# Six sources, each fetch bounded at 60 s by the command itself.
+timeout_s = 300

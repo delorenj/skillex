@@ -599,6 +599,30 @@ cmd vendor help="Inspect and import pinned upstream skills using available local
 		flag "-V --version" help="Show the installed package version."
 	}
 }
+cmd source help="Operate on declared skill sources: keep repo-owned (link-mode) checkouts current." {
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	cmd refresh help="Fetch each repo-owned hub checkout and fast-forward it to its upstream default branch, only when that cannot disturb uncommitted work. Names are sources or hubs; none means every link source." {
+		flag --dry-run help="Report what would advance without moving any branch."
+		flag --no-fetch help="Judge the remote-tracking refs as they are; do not run git fetch." negate=--fetch
+		flag --no-lint help="Skip the hub lint after a checkout advances." negate=--lint
+		flag --fetch-timeout help="Bound one git fetch (default 60)." {
+			arg <FETCH_TIMEOUT>
+		}
+		flag --lock-timeout help="How long to wait for another refresh of the same checkout (default 5)." {
+			arg <LOCK_TIMEOUT>
+		}
+		flag --json help="Emit a structured result on stdout."
+		flag --registry-root help="Use this local registry checkout." {
+			arg <REGISTRY_ROOT>
+		}
+		flag "-V --version" help="Show the installed package version."
+		arg "[name]…" required=#false var=#true
+	}
+}
 cmd profile help="Inspect and sync Hermes profiles while preserving their real skills directories." {
 	flag --hermes-root help="Use this Hermes installation's profile root." {
 		arg <HERMES_ROOT>

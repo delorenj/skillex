@@ -376,6 +376,16 @@ export {
   type SkillGraphServeOptions,
   startSkillGraphServer,
 } from "./core/skill-graph-serve.js";
+export {
+  linkSourceIndexPath,
+  type RefreshLint,
+  type RefreshReason,
+  type RefreshRecord,
+  type RefreshState,
+  refreshSources,
+  type SourceRefreshOptions,
+  type SourceRefreshResult,
+} from "./core/source-refresh.js";
 export { inspectVendorStatus, listVendorSources, showVendorSource } from "./core/vendor-inspect.js";
 export { syncVendorSources } from "./core/vendor-sync.js";
 export type {

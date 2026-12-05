@@ -9,7 +9,7 @@
     "schema": { "const": 2 },
     "command": { "type": "string", "minLength": 1 },
     "ok": { "type": "boolean" },
-    "exit": { "enum": [0, 1, 2, 3, 4, 5, 6, 130] },
+    "exit": { "enum": [0, 1, 2, 3, 4, 5, 6, 75, 130] },
     "data": {},
     "findings": {
       "type": "array",

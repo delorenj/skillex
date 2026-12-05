@@ -95,6 +95,74 @@ same rule.
 Packs still refuse repo-owned members with `E_OWNED_SKILL_IN_COMPOSITION`:
 `pack.toml` member names plus a per-machine link farm remain future work.
 
+## Keeping checkouts current (`skillex source refresh`)
+
+A link source is read straight from its owner's main checkout, so ADR-0002's consequence "the
+skill is as current as the code" holds only while that checkout follows `origin`. Agents land
+work from git worktrees and push, which moves `origin/<default>` but not the main checkout's
+branch, so every agent would otherwise read a stale hub until someone fast-forwarded it by
+hand. `skillex source refresh` is that fast-forward, for every link-mode source declared in
+`all-skills/sources.toml`, resolved per machine exactly as above (`--checkout`,
+`SKILLEX_SOURCE_<ID>`, `sources.local.toml`, `~/code/<ID>`).
+
+```bash
+skillex source refresh                  # every link source: fetch, then fast-forward when safe
+skillex source refresh heyma vinyl      # sources or hubs by name
+skillex source refresh --dry-run --json # what would advance, and what is skipped and why
+skillex source refresh --no-fetch       # judge the remote-tracking refs as they are
+```
+
+Per checkout, in order (`src/core/source-refresh.ts`):
+
+1. The identity checks above (`stale-checkout`, `invalid-checkout`, `identity-mismatch`);
+   no checkout on this machine is `missing-checkout`.
+2. Under a per-checkout lock (`withLock`, resource `source-refresh:<checkout>`; busy past
+   `--lock-timeout` is `locked`): no merge, rebase, cherry-pick, revert, bisect or sequencer
+   in progress (`in-progress-op`, detail names the marker; a lone stale `REBASE_HEAD` is not
+   an operation); HEAD is on a branch (`detached`); that branch is the default branch,
+   `origin/HEAD` falling back to `origin/main` then `origin/master` (`wrong-branch`,
+   `no-default-branch`); and it tracks `origin/<default>` (`no-upstream`).
+3. `git fetch origin` (bounded by `--fetch-timeout`, default 60 s; no prompts, no recursing
+   into submodules). A failed fetch is `fetch-failed` when nothing local can advance, and
+   still advances to a remote-tracking ref that is already local; either way the run exits 75.
+4. HEAD must be a strict ancestor of the upstream: local commits not on `origin` are
+   `diverged`; local commits with nothing incoming are `current`.
+5. **Overlap.** Skillex reads the incoming change set (`git diff --name-status`) and the
+   working tree (`git status --untracked-files=all`) and refuses with `dirty-overlap` (the
+   paths are in `detail`) when any incoming path is modified, staged, deleted or untracked
+   here, when an incoming addition would land on an ignored or untracked file, or where a
+   file stands in for a directory the incoming range needs. It does not lean on git to refuse.
+6. `git merge --ff-only <upstream sha>` with repository hooks off and `submodule.recurse`
+   off. Never a stash, reset, checkout, clean, rebase or merge commit. HEAD is read back and
+   must equal the upstream sha. A held `index.lock` is `index-locked` (try again).
+7. After an advance, each hub is linted (`--no-lint` skips it); lint findings are reported as
+   `W_SOURCE_REFRESH_LINT` and never undo or fail the advance.
+
+Skips for safety are findings (`W_SOURCE_REFRESH_<REASON>`; `I_` for an optional missing
+checkout, `locked` and `wrong-branch`) with exit 0. Exit codes: `0` every checkout current,
+advanced or skipped; `75` (`ExitCode.TEMPFAIL`) at least one fetch failed, retry later; `1` a
+real error (a failed merge, git missing). The run is idempotent. The `--json` envelope's
+`data.sources[]` carries `state` (`advanced`, `current`, `would-advance`, `skipped`,
+`failed`), `reason`, `before`/`target`/`after`, `ahead`/`behind`, `fetch` and `lint`.
+
+**Triggers.** Two, and no other clock:
+
+- *Event (this machine).* `~/.agents/git/hooks/reference-transaction`, a global git hook, runs
+  on every ref update in every repository. It acts only in the `committed` state, only for a
+  `refs/remotes/origin/<default>` update, only in a repository listed in the link-source
+  index, and then starts `skillex source refresh <name> --no-fetch --lock-timeout 120`
+  detached. It always exits 0 (a non-zero in `prepared` would abort the transaction), forks
+  nothing on its fast path, never waits, and chains to the repository's own hook. A push from
+  any worktree of a link-source repository updates the shared remote-tracking ref, so it
+  fires. The index is `$XDG_CACHE_HOME/skillex/link-sources.tsv` (`<git common dir>`, source,
+  default branch), rewritten by every full, non-dry-run `skillex source refresh`. Skillex's own
+  git calls set `SKILLEX_REFRESH_ACTIVE=1`, so a refresh's fetch never re-kicks itself;
+  `SKILLEX_REFRESH_OFF=1` disables the hook. It is preferred over a `pre-push` follow-up
+  because `pre-push` runs before the remote-tracking ref moves and does not see fetches or
+  pulls.
+- *Clock (pushes made elsewhere: another clone, CI, another machine).* The Candybar
+  `skillex-source-refresh` (`.candybars/`), `skillex source refresh --json` every 10 minutes.
+
 ## Vendor commands and link sources
 
 `vendor sync`, `vendor status`, `vendor inspect`, and `vendor prune` skip link

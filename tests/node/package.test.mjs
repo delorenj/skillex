@@ -169,7 +169,7 @@ describe("published Node package", () => {
       import { ExitCode, JSON_SCHEMA_VERSION, VERSION, makeResult } from '${packageName}';
       assert.deepEqual(ExitCode, {
         SUCCESS: 0, FAILURE: 1, CONFIG: 2, REFUSED: 3, PARTIAL: 4,
-        LOCK_BUSY: 5, DRIFT: 6, INTERRUPTED: 130,
+        LOCK_BUSY: 5, DRIFT: 6, TEMPFAIL: 75, INTERRUPTED: 130,
       });
       assert.equal(JSON_SCHEMA_VERSION, 2);
       assert.equal(VERSION, ${JSON.stringify(fixture.installedPackage.version)});
@@ -178,7 +178,7 @@ describe("published Node package", () => {
         data: { version: VERSION }, findings: [],
       });
       const error = { code: 'E_EXAMPLE', severity: 'error', message: 'Example failure' };
-      for (const exit of [1, 2, 3, 4, 5, 6, 130]) {
+      for (const exit of [1, 2, 3, 4, 5, 6, 75, 130]) {
         const envelope = makeResult('example', null, { exit, findings: [error] });
         assert.equal(envelope.ok, false);
         assert.equal(envelope.exit, exit);

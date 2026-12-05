@@ -7,6 +7,8 @@ export const ExitCode = {
   PARTIAL: 4,
   LOCK_BUSY: 5,
   DRIFT: 6,
+  /** A transient condition (a failed network fetch): retry later. sysexits EX_TEMPFAIL. */
+  TEMPFAIL: 75,
   INTERRUPTED: 130,
 } as const;
 

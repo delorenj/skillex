@@ -153,7 +153,7 @@ async function git(
 }
 
 /** A link checkout must be the top level of a working tree of the declared repository. */
-async function verifyIdentity(
+export async function verifyIdentity(
   source: VendorSource,
   root: string,
   env: Readonly<Record<string, string | undefined>>,

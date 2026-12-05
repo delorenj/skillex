@@ -59,6 +59,8 @@ The list below is derived from this hub's `usage.kdl` by `skillex skill commands
 - `skillex vendor show` — `--source <SOURCE>`, `--checkout <CHECKOUT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex vendor status` — `--source <SOURCE>`, `--checkout <CHECKOUT>`, `--upstream`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex vendor sync` — `--source <SOURCE>`, `--checkout <CHECKOUT>`, `--dry-run`, `--adopt`, `--discard-local-edits`, `--prune`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex source` — `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex source refresh` — `--dry-run`, `--no-fetch`, `--no-lint`, `--fetch-timeout <FETCH_TIMEOUT>`, `--lock-timeout <LOCK_TIMEOUT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex profile` — `--hermes-root <HERMES_ROOT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex profile list` — `--hermes-root <HERMES_ROOT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex profile show` — `--hermes-root <HERMES_ROOT>`, `--project <PROJECT>`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
@@ -225,6 +227,33 @@ Follow the currently authorized pilot/rollout boundary, not an unbounded sweep.
    (`E_HUB_COUNT`); `ambiguous`, `quarantined`, `broken` and `missing` nodes
    are skills this context cannot load. Never publish a dated copy of the graph:
    link to the live page.
+
+## Repo-owned hubs stay current (`skillex source refresh`)
+
+A repo-owned hub (ADR-0002, link-mode source) is read from its owner's **main checkout**,
+and agents land work from worktrees, so that checkout falls behind `origin/main` unless
+something advances it. `skillex source refresh [name...] [--dry-run] [--no-fetch] [--json]`
+does: it fetches each link checkout and runs `git merge --ff-only`, but only when the
+checkout is on its default branch with that upstream, strictly behind (never diverged),
+has no merge/rebase/cherry-pick/bisect in progress, and **no path the incoming commits
+change is modified, staged, untracked or ignored-in-the-way**. It never stashes, resets,
+checks out, cleans, rebases or merges, and it never touches other sessions' uncommitted
+files. Every skip names its reason (`diverged`, `dirty-overlap`, `wrong-branch`,
+`detached`, `in-progress-op`, `no-upstream`, `locked`, `missing-checkout`, `fetch-failed`,
+...) in the result and exits 0; exit 75 is a transient fetch failure, 1 a real error.
+
+- **Do not hand-run `git merge --ff-only` in a hub's checkout.** Run
+  `skillex source refresh <hub>` (it checks the overlap you would have eyeballed).
+  A skip reason is the answer: `dirty-overlap` means another session has uncommitted
+  edits on a path that just landed; wait or tell that session.
+- **Triggers.** A global `reference-transaction` git hook kicks
+  `skillex source refresh <name> --no-fetch` the moment a push or fetch moves
+  `refs/remotes/origin/<default>` in a link-source checkout's repository (including a push
+  from one of its worktrees). A Candybar, `skillex-source-refresh` (every 10 minutes),
+  covers pushes made elsewhere. Neither is a second clock to extend: change the cadence
+  in that manifest.
+- Do not add the command to a PM loop or a mise task. Check `skillex source refresh
+  --dry-run --no-fetch --json` to see a hub's state.
 
 Do not republish host-provided system skills as top-level catalog selections.
 Disable or migrate a competing import through its owning configuration; deleting
