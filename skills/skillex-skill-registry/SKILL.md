@@ -233,14 +233,19 @@ Follow the currently authorized pilot/rollout boundary, not an unbounded sweep.
 A repo-owned hub (ADR-0002, link-mode source) is read from its owner's **main checkout**,
 and agents land work from worktrees, so that checkout falls behind `origin/main` unless
 something advances it. `skillex source refresh [name...] [--dry-run] [--no-fetch] [--json]`
-does: it fetches each link checkout and runs `git merge --ff-only`, but only when the
-checkout is on its default branch with that upstream, strictly behind (never diverged),
-has no merge/rebase/cherry-pick/bisect in progress, and **no path the incoming commits
-change is modified, staged, untracked or ignored-in-the-way**. It never stashes, resets,
-checks out, cleans, rebases or merges, and it never touches other sessions' uncommitted
-files. Every skip names its reason (`diverged`, `dirty-overlap`, `wrong-branch`,
-`detached`, `in-progress-op`, `no-upstream`, `locked`, `missing-checkout`, `fetch-failed`,
-...) in the result and exits 0; exit 75 is a transient fetch failure, 1 a real error.
+(skillex 0.6.0+) does: it fetches each link checkout and runs `git merge --ff-only
+--no-autostash`, but only when the checkout is on its default branch with that upstream,
+strictly behind (never diverged), has no merge/rebase/cherry-pick/bisect in progress, and
+**no path the incoming commits change is modified, staged, untracked or ignored-in-the-way**.
+Branch, markers and HEAD are read again right before the merge. It never stashes (whatever
+`merge.autoStash` says), resets, checks out, cleans, rebases or merges, and it never touches
+other sessions' uncommitted files or a submodule's tree: a submodule merely checked out on
+another commit than the recorded one does not block a pointer bump, and after an advance any
+such submodule is reported (`I_SOURCE_REFRESH_SUBMODULE_DRIFT`; do not `git add -A` that
+gitlink by accident). Every skip names its reason (`diverged`, `dirty-overlap`,
+`wrong-branch`, `detached`, `in-progress-op`, `head-moved`, `no-upstream`, `locked`,
+`index-locked`, `missing-checkout`, `fetch-failed`, ...) in the result and exits 0; exit 75
+is a transient fetch failure, 1 a real error (`merge-failed` partway, `git-error`).
 
 - **Do not hand-run `git merge --ff-only` in a hub's checkout.** Run
   `skillex source refresh <hub>` (it checks the overlap you would have eyeballed).

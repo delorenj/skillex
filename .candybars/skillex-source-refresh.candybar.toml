@@ -7,6 +7,9 @@
 # Skips for safety are reported in the result and exit 0; exit 75 is a transient fetch failure
 # (the next tick retries) and exit 1 a real error. Doc: docs/implementation/link-sources.md,
 # "Keeping checkouts current".
+# Needs @delorenj/skillex 0.6.0+ behind the launcher below (the first release with `source`):
+# resume only after that release is published and `cli-launchers.py upgrade` has run, or every
+# tick exits 1 on an unknown command. See "Deploy order" in the same doc.
 [candybar]
 name = "skillex-source-refresh"
 description = "Fast-forward every repo-owned (link-mode) skill hub checkout to its upstream default branch when that is safe, so agents never read a stale hub"

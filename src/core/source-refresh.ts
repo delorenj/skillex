@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { lstat, mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { fail, SkillexError } from "./error.js";
 import { lintSkill } from "./hub-lint.js";
 import { type LockOptions, withLock } from "./lock.js";
@@ -22,9 +21,7 @@ import type { VendorOptions, VendorSource } from "./vendor-types.js";
  * itself instead of relying on git to refuse.
  */
 
-const execute = promisify(execFile);
-
-/** Why a checkout was left alone. Every skip names exactly one. */
+/** Why a checkout was left alone (or, for `git-error`/`merge-failed`, why it failed). */
 export type RefreshReason =
   | "missing-checkout"
   | "stale-checkout"
@@ -38,9 +35,11 @@ export type RefreshReason =
   | "upstream-missing"
   | "diverged"
   | "dirty-overlap"
+  | "head-moved"
   | "locked"
   | "index-locked"
   | "fetch-failed"
+  | "git-error"
   | "merge-failed";
 
 export type RefreshState = "current" | "advanced" | "would-advance" | "skipped" | "failed";
@@ -72,6 +71,17 @@ export interface RefreshRecord {
   readonly fetch: "ok" | "failed" | "skipped";
   readonly fetchError?: string;
   readonly lint?: readonly { readonly skill: string; readonly lint: RefreshLint }[];
+  /**
+   * After an advance: initialized submodules whose checkout is not the commit the superproject
+   * now records. The refresh never moves a submodule (`submodule.recurse=false`).
+   */
+  readonly submodules?: readonly SubmoduleDrift[];
+}
+
+export interface SubmoduleDrift {
+  readonly path: string;
+  readonly recorded: string;
+  readonly checkedOut: string | null;
 }
 
 export interface SourceRefreshOptions extends VendorOptions, LockOptions {
@@ -106,10 +116,26 @@ interface GitRun {
 
 const MAX_BUFFER = 256 * 1024 * 1024;
 const SAMPLE = 20;
+/** SIGTERM first (git removes its lock files on it); SIGKILL only if git outlives this. */
+const TERM_GRACE_MS = 5_000;
+/** A grandchild (an ssh ControlPersist master, a hung ssh) can hold git's pipes past its exit. */
+const DRAIN_AFTER_EXIT_MS = 1_000;
+const GITLINK = "160000";
+
+/** Transport choices a caller made on purpose survive the scrub of git's environment. */
+const KEEP_GIT_ENV = new Set(["GIT_SSH_COMMAND", "GIT_SSH", "GIT_SSH_VARIANT"]);
+
+function callerEnvironment(options: SourceRefreshOptions): NodeJS.ProcessEnv {
+  const merged: NodeJS.ProcessEnv = { ...process.env, ...options.env };
+  // Everything else GIT_* goes: a hook or a caller's shell can carry GIT_DIR, GIT_INDEX_FILE or
+  // injected -c config that would point these commands at another repository.
+  for (const key of Object.keys(merged))
+    if (key.startsWith("GIT_") && !KEEP_GIT_ENV.has(key)) delete merged[key];
+  return merged;
+}
 
 function gitEnvironment(options: SourceRefreshOptions, extra: Record<string, string> = {}) {
-  const merged: NodeJS.ProcessEnv = { ...process.env, ...options.env };
-  for (const key of Object.keys(merged)) if (key.startsWith("GIT_")) delete merged[key];
+  const merged = callerEnvironment(options);
   return {
     ...merged,
     LC_ALL: "C",
@@ -122,42 +148,80 @@ function gitEnvironment(options: SourceRefreshOptions, extra: Record<string, str
   };
 }
 
+/**
+ * Run one git command in `root`. On its bound git gets SIGTERM, which it handles by removing its
+ * lock files (a SIGKILLed fetch strands refs/remotes/origin/<b>.lock and a SIGKILLed merge strands
+ * index.lock in a checkout every agent shares); SIGKILL follows only after a grace period.
+ */
 async function git(
   root: string,
   args: readonly string[],
   options: SourceRefreshOptions,
   { timeoutMs = 20_000, env = {} }: { timeoutMs?: number; env?: Record<string, string> } = {},
 ): Promise<GitRun> {
-  try {
-    const { stdout, stderr } = await execute("git", ["-C", root, ...args], {
+  const run = await new Promise<GitRun & { missing?: boolean }>((settle) => {
+    const child = spawn("git", ["-C", root, ...args], {
       env: gitEnvironment(options, env),
-      encoding: "utf8",
-      timeout: timeoutMs,
-      maxBuffer: MAX_BUFFER,
-      killSignal: "SIGKILL",
+      stdio: ["ignore", "pipe", "pipe"],
     });
-    return { status: 0, stdout, stderr, timedOut: false };
-  } catch (error) {
-    const failure = error as NodeJS.ErrnoException & {
-      stdout?: string;
-      stderr?: string;
-      killed?: boolean;
-      signal?: string;
+    let stdout = "";
+    let stderr = "";
+    let size = 0;
+    let timedOut = false;
+    let done = false;
+    const timers: NodeJS.Timeout[] = [];
+    const finish = (result: GitRun & { missing?: boolean }) => {
+      if (done) return;
+      done = true;
+      for (const timer of timers) clearTimeout(timer);
+      settle(result);
     };
-    if (failure.code === "ENOENT")
-      fail(
-        "E_SOURCE_GIT_UNAVAILABLE",
-        "Git is unavailable for refreshing repo-owned source checkouts.",
-        { path: root, fix: "Install Git." },
-        ExitCode.FAILURE,
+    const stop = () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      child.kill("SIGTERM");
+      timers.push(setTimeout(() => child.kill("SIGKILL"), TERM_GRACE_MS));
+    };
+    const collect = (chunk: string, into: "out" | "err") => {
+      size += chunk.length;
+      if (size > MAX_BUFFER) return stop();
+      if (into === "out") stdout += chunk;
+      else stderr += chunk;
+    };
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => collect(chunk, "out"));
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => collect(chunk, "err"));
+    timers.push(
+      setTimeout(() => {
+        timedOut = true;
+        stop();
+      }, timeoutMs),
+    );
+    child.on("exit", () => {
+      timers.push(
+        setTimeout(() => {
+          child.stdout.destroy();
+          child.stderr.destroy();
+        }, DRAIN_AFTER_EXIT_MS),
       );
-    return {
-      status: typeof failure.code === "number" ? failure.code : 1,
-      stdout: failure.stdout ?? "",
-      stderr: failure.stderr ?? "",
-      timedOut: failure.killed === true || failure.signal === "SIGKILL",
-    };
-  }
+    });
+    child.on("error", (error: NodeJS.ErrnoException) =>
+      finish({
+        status: 1,
+        stdout,
+        stderr: stderr || error.message,
+        timedOut,
+        missing: error.code === "ENOENT",
+      }),
+    );
+    child.on("close", (code) => finish({ status: code ?? 1, stdout, stderr, timedOut }));
+  });
+  if (run.missing)
+    fail(
+      "E_SOURCE_GIT_UNAVAILABLE",
+      "Git is unavailable for refreshing repo-owned source checkouts.",
+      { path: root, fix: "Install Git." },
+      ExitCode.FAILURE,
+    );
+  return { status: run.status, stdout: run.stdout, stderr: run.stderr, timedOut: run.timedOut };
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -195,59 +259,165 @@ function collides(a: string, b: string): boolean {
   return left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
 }
 
+interface Change {
+  readonly status: string;
+  readonly path: string;
+  readonly srcMode: string;
+  readonly dstMode: string;
+  readonly dstSha: string;
+}
+
 interface Incoming {
+  readonly changes: readonly Change[];
   readonly paths: readonly string[];
   readonly added: readonly string[];
+  /** Paths the range deletes or type-changes: git removes them before it writes additions. */
+  readonly removed: readonly string[];
 }
 
 async function incoming(
   root: string,
+  from: string,
   target: string,
   options: SourceRefreshOptions,
 ): Promise<Incoming | null> {
+  // --raw carries the modes, so a gitlink (160000) is recognizable; --ignore-submodules=none so a
+  // repository's diff.ignoreSubmodules cannot hide an incoming pointer change.
   const diff = await git(
     root,
-    ["diff", "--name-status", "-z", "--no-renames", "--no-ext-diff", "HEAD", target],
+    [
+      "diff",
+      "--raw",
+      "-z",
+      "--no-abbrev",
+      "--no-renames",
+      "--no-ext-diff",
+      "--ignore-submodules=none",
+      from,
+      target,
+    ],
     options,
     { timeoutMs: 60_000 },
   );
   if (diff.status !== 0) return null;
   const tokens = diff.stdout.split("\0");
-  const paths: string[] = [];
-  const added: string[] = [];
+  const changes: Change[] = [];
   for (let i = 0; i + 1 < tokens.length; i += 2) {
-    const status = tokens[i] ?? "";
+    const header = tokens[i] ?? "";
     const path = tokens[i + 1] ?? "";
-    if (!status || !path) continue;
-    paths.push(path);
-    if (status.startsWith("A")) added.push(path);
+    if (!header.startsWith(":") || !path) continue;
+    const [srcMode = "", dstMode = "", , dstSha = "", status = ""] = header.slice(1).split(" ");
+    changes.push({ status: status.slice(0, 1), path, srcMode, dstMode, dstSha });
   }
-  return { paths, added };
+  return {
+    changes,
+    paths: changes.map((change) => change.path),
+    added: changes.filter((change) => change.status === "A").map((change) => change.path),
+    removed: changes
+      .filter((change) => change.status === "D" || change.status === "T")
+      .map((change) => change.path),
+  };
 }
 
-/** Every path another session has modified, staged, deleted or left untracked. */
+/**
+ * Every path another session has modified, staged, deleted or left untracked.
+ *
+ * A submodule is the one exception: its checkout routinely sits on another commit than the one
+ * the superproject records (it was refreshed itself, or an earlier advance moved the pointer),
+ * and the fast-forward runs with `submodule.recurse=false`, so it never touches the submodule's
+ * tree. Only a STAGED gitlink change (index column) is work the advance could collide with.
+ */
 async function dirtyPaths(root: string, options: SourceRefreshOptions): Promise<string[] | null> {
   const status = await git(
     root,
-    ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"],
+    [
+      "status",
+      "--porcelain=v2",
+      "-z",
+      "--untracked-files=all",
+      "--no-renames",
+      "--ignore-submodules=dirty",
+    ],
     options,
     { timeoutMs: 120_000 },
   );
   if (status.status !== 0) return null;
   const paths: string[] = [];
-  for (const entry of status.stdout.split("\0")) {
-    if (entry.length > 3) paths.push(entry.slice(3));
+  const tokens = status.stdout.split("\0");
+  for (let i = 0; i < tokens.length; i += 1) {
+    const entry = tokens[i] ?? "";
+    const fields = entry.split(" ");
+    switch (fields[0]) {
+      case "1": {
+        // 1 XY sub mH mI mW hH hI path
+        const [, xy = "..", sub = "N..."] = fields;
+        if (sub.startsWith("S") && xy[0] === ".") break;
+        paths.push(fields.slice(8).join(" "));
+        break;
+      }
+      case "2": {
+        // 2 XY sub mH mI mW hH hI Xscore path, then the original path as its own token
+        paths.push(fields.slice(9).join(" "));
+        const original = tokens[i + 1];
+        if (original) paths.push(original);
+        i += 1;
+        break;
+      }
+      case "u":
+        // u XY sub m1 m2 m3 mW h1 h2 h3 path
+        paths.push(fields.slice(10).join(" "));
+        break;
+      case "?":
+        paths.push(entry.slice(2));
+        break;
+      default:
+        break;
+    }
   }
   return paths;
+}
+
+/** Ignored files under a directory: git would have to delete them to put a file there. */
+async function holdsIgnored(
+  root: string,
+  dir: string,
+  options: SourceRefreshOptions,
+): Promise<boolean> {
+  const run = await git(
+    root,
+    [
+      "--literal-pathspecs",
+      "ls-files",
+      "-z",
+      "--others",
+      "--ignored",
+      "--exclude-standard",
+      "--directory",
+      "--",
+      dir,
+    ],
+    options,
+    { timeoutMs: 60_000 },
+  );
+  return run.status !== 0 || run.stdout.length > 0;
 }
 
 /**
  * Incoming additions are the one case git status cannot see: an ignored file (or a file where a
  * directory is about to go) is invisible to a plain status but would be overwritten or blocked.
+ * What the same range removes is not in the way: git deletes it before writing the addition
+ * (a file replaced by a directory, a directory replaced by a file). Local edits to the removed
+ * paths, and untracked files left among them, are caught by the dirty-path overlap.
  */
-async function blockedAdditions(root: string, added: readonly string[]): Promise<string[]> {
+async function blockedAdditions(
+  root: string,
+  range: Incoming,
+  options: SourceRefreshOptions,
+): Promise<string[]> {
+  const removed = new Set(range.removed);
+  const emptiedByRange = (dir: string) => range.removed.some((path) => path.startsWith(`${dir}/`));
   const blocked: string[] = [];
-  for (const path of added) {
+  for (const path of range.added) {
     const parts = path.split("/");
     for (let depth = 1; depth <= parts.length; depth += 1) {
       const candidate = parts.slice(0, depth).join("/");
@@ -257,10 +427,17 @@ async function blockedAdditions(root: string, added: readonly string[]): Promise
       } catch {
         break; // absent: nothing in the way from here down
       }
-      if (depth === parts.length || !info.isDirectory()) {
-        blocked.push(path);
+      if (depth < parts.length && info.isDirectory()) continue;
+      if (removed.has(candidate)) break;
+      if (
+        depth === parts.length &&
+        info.isDirectory() &&
+        emptiedByRange(candidate) &&
+        !(await holdsIgnored(root, candidate, options))
+      )
         break;
-      }
+      blocked.push(path);
+      break;
     }
   }
   return blocked;
@@ -301,9 +478,11 @@ async function sshWrapper(
   root: string,
   options: SourceRefreshOptions,
 ): Promise<Record<string, string>> {
-  // An unattended fetch must never wait on an ssh prompt. Respect any ssh command the machine
-  // or the repository already chose.
-  if (options.env?.GIT_SSH_COMMAND ?? process.env.GIT_SSH_COMMAND) return {};
+  // An unattended fetch must never wait on an ssh prompt. Respect any ssh command the caller
+  // (GIT_SSH_COMMAND/GIT_SSH survive the environment scrub), the machine or the repository
+  // already chose; otherwise run ssh in batch mode with a connect bound.
+  const caller = callerEnvironment(options);
+  if (caller.GIT_SSH_COMMAND || caller.GIT_SSH) return {};
   const configured = await git(root, ["config", "--get", "core.sshCommand"], options);
   if (configured.status === 0 && configured.stdout.trim()) return {};
   return { GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o ConnectTimeout=15" };
@@ -333,6 +512,76 @@ function blank(
   };
 }
 
+interface Hold {
+  readonly reason: RefreshReason;
+  readonly message: string;
+  readonly detail?: readonly string[];
+}
+
+const short = (sha: string | null) => (sha ? sha.slice(0, 12) : "unknown");
+
+/**
+ * Read again right before the merge: everything a session can change while the fetch (up to
+ * --fetch-timeout) and the status (up to 120 s) run. `git merge` acts on whatever HEAD is at that
+ * moment, so a `git switch -c topic`, a `rebase` or a `bisect start` in that window would
+ * otherwise be fast-forwarded.
+ */
+async function recheck(
+  root: string,
+  branch: string,
+  before: string,
+  options: SourceRefreshOptions,
+): Promise<Hold | null> {
+  const marker = await inProgress(root, options);
+  if (marker)
+    return {
+      reason: "in-progress-op",
+      message: `A git operation started here while refreshing (${marker}).`,
+      detail: [marker],
+    };
+  const head = await git(root, ["symbolic-ref", "-q", "HEAD"], options);
+  if (head.status !== 0)
+    return { reason: "detached", message: "HEAD was detached while refreshing." };
+  const ref = head.stdout.trim();
+  if (ref !== `refs/heads/${branch}`)
+    return {
+      reason: "wrong-branch",
+      message: `HEAD moved to ${ref.replace(/^refs\/heads\//, "")} while refreshing, not ${branch}.`,
+    };
+  const now = await resolveSha(root, "HEAD", options);
+  if (now !== before)
+    return {
+      reason: "head-moved",
+      message: `${branch} moved from ${short(before)} to ${short(now)} while refreshing; the next run re-checks.`,
+    };
+  return null;
+}
+
+/** After an advance: initialized submodules not checked out at the commit now recorded. */
+async function submoduleDrift(
+  root: string,
+  range: Incoming,
+  options: SourceRefreshOptions,
+): Promise<SubmoduleDrift[]> {
+  const drift: SubmoduleDrift[] = [];
+  for (const change of range.changes) {
+    if (change.dstMode !== GITLINK) continue;
+    const dir = join(root, change.path);
+    if (!(await exists(join(dir, ".git")))) continue; // not initialized here: nothing checked out
+    const checkedOut = await resolveSha(dir, "HEAD", options);
+    if (checkedOut !== change.dstSha)
+      drift.push({ path: change.path, recorded: change.dstSha, checkedOut });
+  }
+  return drift;
+}
+
+/** Paths git names in a "would be overwritten" refusal (tab-indented), else its first lines. */
+function refusalPaths(text: string): string[] {
+  const lines = text.split("\n");
+  const paths = lines.filter((line) => line.startsWith("\t")).map((line) => line.trim());
+  return (paths.length ? paths : lines.map((line) => line.trim()).filter(Boolean)).slice(0, SAMPLE);
+}
+
 async function refreshCheckout(
   source: VendorSource,
   root: string,
@@ -343,7 +592,14 @@ async function refreshCheckout(
     message: string,
     extra: Partial<RefreshRecord> = {},
   ): RefreshRecord => blank(source, root, { state: "skipped", reason, message, ...extra });
+  const failed = (
+    reason: RefreshReason,
+    message: string,
+    extra: Partial<RefreshRecord> = {},
+  ): RefreshRecord => blank(source, root, { state: "failed", reason, message, ...extra });
 
+  // A cheap first look, so a checkout that would be skipped anyway costs no network. Every one
+  // of these is read again right before the merge (recheck).
   const marker = await inProgress(root, options);
   if (marker)
     return skip("in-progress-op", `A git operation is in progress here (${marker}).`, {
@@ -371,6 +627,7 @@ async function refreshCheckout(
 
   const upstream = `origin/${main}`;
   const before = await resolveSha(root, "HEAD", options);
+  if (!before) return failed("git-error", `${branch} does not resolve to a commit.`, { branch });
 
   let fetched: RefreshRecord["fetch"] = "skipped";
   let fetchError: string | undefined;
@@ -405,16 +662,21 @@ async function refreshCheckout(
       ? skip("fetch-failed", `Fetch failed and origin/${main} is unknown: ${fetchError}`, base)
       : skip("upstream-missing", `origin/${main} does not exist locally.`, base);
 
+  // Measured from the sha read above, not the name HEAD, so a HEAD that moves meanwhile cannot
+  // mix two states into one verdict; recheck() refuses the merge if it did move.
   const counts = await git(
     root,
-    ["rev-list", "--left-right", "--count", `HEAD...${target}`],
+    ["rev-list", "--left-right", "--count", `${before}...${target}`],
     options,
   );
   const [aheadText, behindText] = counts.stdout.trim().split(/\s+/);
   const ahead = Number(aheadText);
   const behind = Number(behindText);
   if (counts.status !== 0 || !Number.isInteger(ahead) || !Number.isInteger(behind))
-    return skip("merge-failed", "Could not compare HEAD with its upstream.", base);
+    return failed("git-error", "Could not compare HEAD with its upstream.", {
+      ...base,
+      detail: [firstLine(counts.stderr)].filter(Boolean),
+    });
   const measured = { ...base, target, ahead, behind };
 
   if (behind === 0)
@@ -427,7 +689,7 @@ async function refreshCheckout(
       : blank(source, root, { state: "current", ...measured, after: before });
 
   // Strictly behind: HEAD must be an ancestor of the upstream. Ahead commits mean diverged.
-  const ancestor = await git(root, ["merge-base", "--is-ancestor", "HEAD", target], options);
+  const ancestor = await git(root, ["merge-base", "--is-ancestor", before, target], options);
   if (ahead > 0 || ancestor.status !== 0)
     return skip(
       "diverged",
@@ -435,16 +697,16 @@ async function refreshCheckout(
       measured,
     );
 
-  const range = await incoming(root, target, options);
+  const range = await incoming(root, before, target, options);
   const dirty = await dirtyPaths(root, options);
   if (!range || !dirty)
-    return skip("merge-failed", "Could not read the incoming change set or the working tree.", {
+    return failed("git-error", "Could not read the incoming change set or the working tree.", {
       ...measured,
     });
   const overlap = new Set<string>();
   for (const path of range.paths)
     for (const local of dirty) if (collides(path, local)) overlap.add(path);
-  for (const path of await blockedAdditions(root, range.added)) overlap.add(path);
+  for (const path of await blockedAdditions(root, range, options)) overlap.add(path);
   if (overlap.size) {
     const list = [...overlap].sort();
     return skip(
@@ -454,6 +716,13 @@ async function refreshCheckout(
     );
   }
 
+  const moved = await recheck(root, branch, before, options);
+  if (moved)
+    return skip(moved.reason, moved.message, {
+      ...measured,
+      ...(moved.detail ? { detail: moved.detail } : {}),
+    });
+
   if (options.dryRun)
     return blank(source, root, {
       state: "would-advance",
@@ -461,6 +730,9 @@ async function refreshCheckout(
       message: `Would fast-forward ${behind} commit(s).`,
     });
 
+  // --no-autostash: merge.autoStash=true in any config would otherwise stash every other
+  // session's dirty file, reset it and re-apply it unstaged. --no-overwrite-ignore: an ignored
+  // file that appeared since blockedAdditions looked is refused, not silently replaced.
   const merged = await git(
     root,
     [
@@ -470,6 +742,8 @@ async function refreshCheckout(
       "submodule.recurse=false",
       "merge",
       "--ff-only",
+      "--no-autostash",
+      "--no-overwrite-ignore",
       "--no-edit",
       "--quiet",
       target,
@@ -479,29 +753,51 @@ async function refreshCheckout(
   );
   if (merged.status !== 0) {
     const text = `${merged.stderr}\n${merged.stdout}`;
-    if (/index\.lock|Unable to create .*\.lock/.test(text))
-      return skip("index-locked", "Another git process holds the index; try again shortly.", {
-        ...measured,
-      });
-    return skip("merge-failed", firstLine(merged.stderr) || "git merge --ff-only refused.", {
-      ...measured,
-      detail: text.trim().split("\n").slice(0, 5),
-    });
+    const lines = text.trim().split("\n").slice(0, 5);
+    const now = await resolveSha(root, "HEAD", options);
+    if (!merged.timedOut && now === before) {
+      // Refusals that left everything as it was: a lock, an overlap git saw after we looked, or
+      // a HEAD that moved in the last instant. The next run re-checks.
+      if (/index\.lock|Unable to create .*\.lock/.test(text))
+        return skip("index-locked", "Another git process holds the index; try again shortly.", {
+          ...measured,
+          detail: lines,
+        });
+      if (/would be (overwritten|removed)|would lose untracked|not uptodate/i.test(text))
+        return skip(
+          "dirty-overlap",
+          "git refused: incoming paths are modified, untracked or ignored here.",
+          { ...measured, detail: refusalPaths(text) },
+        );
+      if (/Not possible to fast-forward/i.test(text))
+        return skip("head-moved", "HEAD moved before the merge ran; the next run re-checks.", {
+          ...measured,
+          detail: lines,
+        });
+    }
+    return failed(
+      "merge-failed",
+      merged.timedOut
+        ? "git merge --ff-only outlived its 120 s bound; check the working tree."
+        : `git merge --ff-only failed: ${firstLine(merged.stderr) || `exit ${merged.status}`}`,
+      { ...measured, after: now, detail: lines },
+    );
   }
   const after = await resolveSha(root, "HEAD", options);
-  if (after !== target)
-    return blank(source, root, {
-      state: "failed",
-      reason: "merge-failed",
-      message: `After merging, HEAD is ${after ?? "unknown"}, not ${target}.`,
-      ...measured,
-      after,
-    });
+  const still = await git(root, ["symbolic-ref", "-q", "HEAD"], options);
+  if (after !== target || still.stdout.trim() !== `refs/heads/${branch}`)
+    return failed(
+      "merge-failed",
+      `After merging, HEAD is ${still.stdout.trim() || "detached"} at ${short(after)}, not refs/heads/${branch} at ${short(target)}.`,
+      { ...measured, after },
+    );
+  const submodules = await submoduleDrift(root, range, options);
   return blank(source, root, {
     state: "advanced",
     ...measured,
     after,
     message: `Fast-forwarded ${behind} commit(s).`,
+    ...(submodules.length ? { submodules } : {}),
   });
 }
 
@@ -679,6 +975,7 @@ function diagnostics(records: readonly RefreshRecord[]): Diagnostic[] {
     if (record.state === "skipped" || record.state === "failed") {
       const quiet =
         record.reason === "locked" ||
+        record.reason === "head-moved" ||
         (record.reason === "missing-checkout" && record.optional) ||
         record.reason === "wrong-branch";
       const severity = record.state === "failed" ? "error" : quiet ? "info" : "warning";
@@ -693,6 +990,16 @@ function diagnostics(records: readonly RefreshRecord[]): Diagnostic[] {
         ...(record.detail?.length ? { detail: record.detail } : {}),
       });
     }
+    for (const drift of record.submodules ?? [])
+      findings.push({
+        code: "I_SOURCE_REFRESH_SUBMODULE_DRIFT",
+        severity: "info",
+        message: `${record.source}: ${drift.path} is checked out at ${short(drift.checkedOut)}, but ${short(record.after)} records ${short(drift.recorded)}. The refresh never moves a submodule; do not commit that gitlink (git add -A) unless you mean to.`,
+        name: record.source,
+        path: join(record.checkout ?? "", drift.path),
+        detail: [drift.path],
+        fix: `git -C ${record.checkout} submodule update -- ${drift.path} (only if nobody is working in it)`,
+      });
     for (const entry of record.lint ?? [])
       if (entry.lint.errors || entry.lint.warnings)
         findings.push({

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -98,9 +100,10 @@ function fixture(t, { sourceOptional = true } = {}) {
     lint: false,
   };
 
-  /** Land a commit on origin/main from the pusher clone. */
-  function land(files, message = "land") {
+  /** Land a commit on origin/main from the pusher clone (removals first, then writes). */
+  function land(files, message = "land", remove = []) {
     git(pusher, "pull", "-q", "--ff-only", "origin", "main");
+    for (const path of remove) rmSync(join(pusher, path), { recursive: true, force: true });
     for (const [path, text] of Object.entries(files)) write(join(pusher, path), text);
     git(pusher, "add", "--all");
     git(pusher, "commit", "-qm", message);
@@ -538,4 +541,252 @@ test("the CLI exits 75 on a transient fetch failure and emits the schema-2 envel
   const text = run("source", "refresh", "--no-fetch");
   assert.equal(text.status, 0);
   assert.match(text.stdout, /heyma\tcurrent/);
+});
+
+// ── submodules: a gitlink whose checkout differs from the recorded commit is not dirty work ──
+
+/** A submodule at `path`, added upstream and initialized in the checkout (HeyMa/components/vinyl). */
+function addSubmodule(f, path = "components/vinyl") {
+  const remote = join(f.root, "vinyl.git");
+  git(f.root, "init", "-q", "--bare", "-b", "main", remote);
+  const seed = join(f.root, "vinyl-seed");
+  git(f.root, "clone", "-q", remote, seed);
+  write(join(seed, "README.md"), "vinyl v1\n");
+  git(seed, "add", "--all");
+  git(seed, "commit", "-qm", "vinyl seed");
+  git(seed, "push", "-q", "origin", "HEAD:main");
+  git(f.pusher, "pull", "-q", "--ff-only", "origin", "main");
+  git(f.pusher, "-c", "protocol.file.allow=always", "submodule", "add", "-q", remote, path);
+  git(f.pusher, "commit", "-qm", "add the vinyl submodule");
+  git(f.pusher, "push", "-q", "origin", "HEAD:main");
+  git(f.checkout, "pull", "-q", "--ff-only");
+  git(f.checkout, "-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init");
+  const inner = join(f.checkout, path);
+  /** A new vinyl commit, then the superproject pointer bump that records it, both pushed. */
+  function bump(text) {
+    write(join(seed, "README.md"), text);
+    git(seed, "commit", "-qam", `vinyl ${text.trim()}`);
+    git(seed, "push", "-q", "origin", "HEAD:main");
+    const sub = git(seed, "rev-parse", "HEAD");
+    const pusherInner = join(f.pusher, path);
+    git(pusherInner, "fetch", "-q", "origin");
+    git(pusherInner, "checkout", "-q", sub);
+    git(f.pusher, "add", path);
+    git(f.pusher, "commit", "-qm", `bump vinyl to ${text.trim()}`);
+    git(f.pusher, "push", "-q", "origin", "HEAD:main");
+    return { sub, superproject: git(f.pusher, "rev-parse", "HEAD") };
+  }
+  return { path, inner, bump };
+}
+
+test("a gitlink bump advances, leaves the submodule where it was and reports it; the next bump advances too", async (t) => {
+  const f = fixture(t);
+  const s = addSubmodule(f);
+  const pinned = git(s.inner, "rev-parse", "HEAD");
+  const first = s.bump("v2\n");
+  const one = await f.refresh();
+  const entry = record(one);
+  assert.equal(entry.state, "advanced", JSON.stringify(entry, null, 2));
+  assert.equal(f.head(), first.superproject);
+  assert.equal(git(s.inner, "rev-parse", "HEAD"), pinned, "the refresh never moves a submodule");
+  assert.deepEqual(entry.submodules, [{ path: s.path, recorded: first.sub, checkedOut: pinned }]);
+  assert.equal(one.exit, 0);
+  assert.ok(one.findings.some((item) => item.code === "I_SOURCE_REFRESH_SUBMODULE_DRIFT"));
+  // The checkout now reads " M components/vinyl": that alone must not stall the next bump.
+  assert.equal(git(f.checkout, "diff", "--name-only"), s.path, "the gitlink reads as modified");
+  assert.equal(git(f.checkout, "diff", "--cached", "--name-only"), "", "but nothing is staged");
+  const second = s.bump("v3\n");
+  const two = record(await f.refresh());
+  assert.equal(two.state, "advanced", JSON.stringify(two, null, 2));
+  assert.equal(f.head(), second.superproject);
+});
+
+test("a submodule checkout refreshed ahead on its own does not stall the superproject", async (t) => {
+  const f = fixture(t);
+  const s = addSubmodule(f);
+  const next = s.bump("v2\n");
+  // vinyl is its own link source: its checkout (HeyMa's submodule) advanced before HeyMa did.
+  git(s.inner, "fetch", "-q", "origin");
+  git(s.inner, "checkout", "-q", next.sub);
+  const entry = record(await f.refresh());
+  assert.equal(entry.state, "advanced", JSON.stringify(entry, null, 2));
+  assert.equal(f.head(), next.superproject);
+  assert.equal(entry.submodules, undefined, "the submodule already sits on the recorded commit");
+  assert.equal(git(f.checkout, "status", "--porcelain"), "");
+});
+
+test("a staged gitlink change blocks an incoming pointer bump", async (t) => {
+  const f = fixture(t);
+  const s = addSubmodule(f);
+  git(s.inner, "commit", "--allow-empty", "-qm", "local vinyl work");
+  git(f.checkout, "add", s.path);
+  const before = f.head();
+  s.bump("v2\n");
+  const entry = assertSkipped(await f.refresh(), "dirty-overlap");
+  assert.deepEqual(entry.detail, [s.path]);
+  assert.equal(f.head(), before);
+  assert.match(git(f.checkout, "status", "--porcelain"), /^M {2}components\/vinyl$/);
+});
+
+// ── never a stash, whatever the config says ─────────────────────────────────────────────────
+
+test("merge.autoStash=true never stashes: another session's staged change stays staged", async (t) => {
+  const f = fixture(t);
+  git(f.checkout, "config", "merge.autoStash", "true");
+  write(join(f.checkout, "skills/heyma/references/a.md"), "# staged by another session\n");
+  git(f.checkout, "add", "skills/heyma/references/a.md");
+  const landed = f.land({ "notes.txt": "incoming\n" });
+  const entry = record(await f.refresh());
+  assert.equal(entry.state, "advanced", JSON.stringify(entry, null, 2));
+  assert.equal(f.head(), landed);
+  assert.equal(git(f.checkout, "status", "--porcelain"), "M  skills/heyma/references/a.md");
+  assert.equal(git(f.checkout, "stash", "list"), "");
+  assert.equal(existsSync(join(f.checkout, ".git", "MERGE_AUTOSTASH")), false);
+});
+
+// ── the state a session can change during the fetch is read again before the merge ──────────
+
+for (const [name, action, reason] of [
+  ["a branch switch", "switch -q -c topic", "wrong-branch"],
+  ["a detach", "switch -q --detach", "detached"],
+]) {
+  test(`${name} during the fetch is caught before the merge (${reason})`, async (t) => {
+    const f = fixture(t);
+    const before = f.head();
+    f.land({ "notes.txt": "incoming\n" });
+    // upload-pack runs inside the fetch: the moment a session acts in the checkout.
+    const script = join(f.root, "act-then-upload-pack.sh");
+    write(
+      script,
+      `#!/bin/sh\ngit -C '${f.checkout}' -c core.hooksPath=/dev/null ${action} >/dev/null 2>&1\nexec git upload-pack "$@"\n`,
+    );
+    chmodSync(script, 0o755);
+    git(f.checkout, "config", "remote.origin.uploadpack", script);
+    const entry = assertSkipped(await f.refresh(), reason);
+    assert.equal(entry.fetch, "ok");
+    assert.equal(f.head(), before, "nothing was fast-forwarded");
+    assert.equal(git(f.checkout, "rev-parse", "refs/heads/main"), before);
+  });
+}
+
+// ── what the range removes is not in the way of what it adds ────────────────────────────────
+
+test("a file replaced by a directory upstream advances a clean checkout", async (t) => {
+  const f = fixture(t);
+  const landed = f.land({ "notes.txt/inner.md": "# now a directory\n" }, "file to dir", [
+    "notes.txt",
+  ]);
+  const entry = record(await f.refresh());
+  assert.equal(entry.state, "advanced", JSON.stringify(entry, null, 2));
+  assert.equal(f.head(), landed);
+  assert.equal(readFileSync(join(f.checkout, "notes.txt/inner.md"), "utf8"), "# now a directory\n");
+});
+
+test("a directory replaced by a file upstream advances a clean checkout", async (t) => {
+  const f = fixture(t);
+  const landed = f.land({ "skills/heyma/references": "now a file\n" }, "dir to file", [
+    "skills/heyma/references",
+  ]);
+  const entry = record(await f.refresh());
+  assert.equal(entry.state, "advanced", JSON.stringify(entry, null, 2));
+  assert.equal(f.head(), landed);
+  assert.equal(readFileSync(join(f.checkout, "skills/heyma/references"), "utf8"), "now a file\n");
+});
+
+test("an ignored file in a directory that upstream replaces with a file blocks the advance", async (t) => {
+  const f = fixture(t);
+  write(join(f.checkout, ".git", "info", "exclude"), "*.log\n");
+  write(join(f.checkout, "skills/heyma/references/debug.log"), "local log\n");
+  const before = f.head();
+  f.land({ "skills/heyma/references": "now a file\n" }, "dir to file", ["skills/heyma/references"]);
+  const entry = assertSkipped(await f.refresh(), "dirty-overlap");
+  assert.ok(entry.detail.includes("skills/heyma/references"), JSON.stringify(entry.detail));
+  assert.equal(f.head(), before);
+  assert.equal(
+    readFileSync(join(f.checkout, "skills/heyma/references/debug.log"), "utf8"),
+    "local log\n",
+  );
+});
+
+// ── renames are a delete plus an add, on both sides ─────────────────────────────────────────
+
+test("a staged rename of a path the range changes blocks the advance", async (t) => {
+  const f = fixture(t);
+  git(f.checkout, "mv", "notes.txt", "moved.txt");
+  const before = f.head();
+  f.land({ "notes.txt": "incoming\n" });
+  const entry = assertSkipped(await f.refresh(), "dirty-overlap");
+  assert.deepEqual(entry.detail, ["notes.txt"]);
+  assert.equal(f.head(), before);
+});
+
+test("an incoming rename onto a local untracked file blocks; a local move onto an incoming add blocks", async (t) => {
+  const f = fixture(t);
+  write(join(f.checkout, "renamed.txt"), "my own renamed.txt\n");
+  git(f.pusher, "pull", "-q", "--ff-only", "origin", "main");
+  git(f.pusher, "mv", "notes.txt", "renamed.txt");
+  git(f.pusher, "commit", "-qm", "rename notes");
+  git(f.pusher, "push", "-q", "origin", "HEAD:main");
+  const entry = assertSkipped(await f.refresh(), "dirty-overlap");
+  assert.deepEqual(entry.detail, ["renamed.txt"]);
+  assert.equal(readFileSync(join(f.checkout, "renamed.txt"), "utf8"), "my own renamed.txt\n");
+
+  const g = fixture(t);
+  renameSync(join(g.checkout, "notes.txt"), join(g.checkout, "new.md"));
+  g.land({ "new.md": "# upstream new\n" });
+  const moved = assertSkipped(await g.refresh(), "dirty-overlap");
+  assert.deepEqual(moved.detail, ["new.md"]);
+  assert.equal(readFileSync(join(g.checkout, "new.md"), "utf8"), "notes\n");
+});
+
+// ── the caller's ssh choice survives the environment scrub ──────────────────────────────────
+
+for (const variable of ["GIT_SSH_COMMAND", "GIT_SSH"]) {
+  test(`a caller's ${variable} is used for the fetch, not dropped`, async (t) => {
+    const f = fixture(t);
+    git(f.checkout, "config", "--unset", `url.${f.remote}.insteadOf`);
+    const seen = join(f.root, "ssh-args.log");
+    const ssh = join(f.root, "fake-ssh.sh");
+    write(ssh, `#!/bin/sh\necho "$@" >> '${seen}'\nexit 1\n`);
+    chmodSync(ssh, 0o755);
+    const result = await f.refresh([], { env: { [variable]: ssh } });
+    assert.equal(result.exit, 75, JSON.stringify(result.findings));
+    assert.match(readFileSync(seen, "utf8"), /github\.com/);
+  });
+}
+
+// ── merge refusals: transient ones are skips, anything else fails the run ───────────────────
+
+test("a held index.lock is index-locked, and the next run advances", async (t) => {
+  const f = fixture(t);
+  const before = f.head();
+  const landed = f.land({ "notes.txt": "incoming\n" });
+  const lock = join(f.checkout, ".git", "index.lock");
+  write(lock, "");
+  assertSkipped(await f.refresh(), "index-locked");
+  assert.equal(f.head(), before);
+  rmSync(lock);
+  assert.equal(record(await f.refresh()).state, "advanced");
+  assert.equal(f.head(), landed);
+});
+
+test("a merge that fails partway is a failure (exit 1), not a skip", async (t) => {
+  if (process.getuid?.() === 0) return t.skip("root ignores directory permissions");
+  const f = fixture(t);
+  const before = f.head();
+  f.land({ "skills/heyma/references/b.md": "# b\n" });
+  const dir = join(f.checkout, "skills/heyma/references");
+  chmodSync(dir, 0o555);
+  let result;
+  try {
+    result = await f.refresh();
+  } finally {
+    chmodSync(dir, 0o755);
+  }
+  const entry = record(result);
+  assert.equal(entry.state, "failed", JSON.stringify(entry, null, 2));
+  assert.equal(entry.reason, "merge-failed");
+  assert.equal(result.exit, 1);
+  assert.equal(f.head(), before);
+  assert.ok(result.findings.some((item) => item.code === "E_SOURCE_REFRESH_MERGE_FAILED"));
 });

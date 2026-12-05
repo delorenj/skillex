@@ -121,29 +121,60 @@ Per checkout, in order (`src/core/source-refresh.ts`):
    in progress (`in-progress-op`, detail names the marker; a lone stale `REBASE_HEAD` is not
    an operation); HEAD is on a branch (`detached`); that branch is the default branch,
    `origin/HEAD` falling back to `origin/main` then `origin/master` (`wrong-branch`,
-   `no-default-branch`); and it tracks `origin/<default>` (`no-upstream`).
+   `no-default-branch`); and it tracks `origin/<default>` (`no-upstream`). HEAD's sha is
+   recorded here, and every later step measures from that sha, not from the name `HEAD`.
 3. `git fetch origin` (bounded by `--fetch-timeout`, default 60 s; no prompts, no recursing
    into submodules). A failed fetch is `fetch-failed` when nothing local can advance, and
    still advances to a remote-tracking ref that is already local; either way the run exits 75.
+   A caller's `GIT_SSH_COMMAND`/`GIT_SSH` is honoured (every other `GIT_*` variable is
+   scrubbed), as is `core.sshCommand`; otherwise ssh runs with `BatchMode=yes` and a 15 s
+   connect bound. On any bound, git gets `SIGTERM` (it removes its own lock files) and
+   `SIGKILL` only 5 s later, so a timed-out fetch never strands `refs/remotes/origin/<b>.lock`.
 4. HEAD must be a strict ancestor of the upstream: local commits not on `origin` are
    `diverged`; local commits with nothing incoming are `current`.
-5. **Overlap.** Skillex reads the incoming change set (`git diff --name-status`) and the
-   working tree (`git status --untracked-files=all`) and refuses with `dirty-overlap` (the
-   paths are in `detail`) when any incoming path is modified, staged, deleted or untracked
-   here, when an incoming addition would land on an ignored or untracked file, or where a
-   file stands in for a directory the incoming range needs. It does not lean on git to refuse.
-6. `git merge --ff-only <upstream sha>` with repository hooks off and `submodule.recurse`
-   off. Never a stash, reset, checkout, clean, rebase or merge commit. HEAD is read back and
-   must equal the upstream sha. A held `index.lock` is `index-locked` (try again).
-7. After an advance, each hub is linted (`--no-lint` skips it); lint findings are reported as
+5. **Overlap.** Skillex reads the incoming change set (`git diff --raw --no-renames`) and the
+   working tree (`git status --porcelain=v2 --untracked-files=all`) and refuses with
+   `dirty-overlap` (the paths are in `detail`) when any incoming path is modified, staged,
+   deleted or untracked here, when an incoming addition would land on an ignored or untracked
+   file, or where a file stands in for a directory the incoming range needs. It does not lean
+   on git to refuse. Two refinements keep it from refusing what git would do cleanly:
+   - What the same range deletes is not in the way of what it adds (a file replaced by a
+     directory, or a directory by a file); local edits to the deleted paths, untracked files
+     among them, and ignored files under a directory the range turns into a file still block.
+   - **Submodules.** A gitlink whose submodule checkout is simply on another commit than the
+     one recorded (` M components/vinyl`) is not dirty work: the fast-forward runs with
+     `submodule.recurse=false`, so it only moves the pointer and never touches the submodule's
+     tree. Only a *staged* gitlink change blocks. This matters because a submodule can itself
+     be a link source (HeyMa's `components/vinyl` is the `vinyl` checkout on this machine):
+     it is refreshed on its own and routinely sits ahead of HeyMa's pointer.
+6. Right before the merge, the in-progress markers, `symbolic-ref HEAD` and HEAD's sha are
+   read again: a `git switch`, `rebase`, `bisect start` or commit in the checkout during the
+   fetch or the status is `wrong-branch`, `detached`, `in-progress-op` or `head-moved` (the
+   next run re-checks), never a fast-forward of the wrong thing.
+7. `git merge --ff-only --no-autostash --no-overwrite-ignore <upstream sha>` with repository
+   hooks off and `submodule.recurse` off. `--no-autostash` holds even when `merge.autoStash`
+   is set in some config; `--no-overwrite-ignore` refuses an ignored file that appeared since
+   step 5. Never a stash, reset, checkout, clean, rebase or merge commit. HEAD is read back
+   and must be the default branch at the upstream sha. Refusals that leave HEAD where it was
+   are skips: a held `index.lock` is `index-locked`, a "would be overwritten" refusal is
+   `dirty-overlap` (git saw an overlap that appeared after step 5), a HEAD that moved in the
+   last instant is `head-moved`. Any other merge failure (an I/O error partway through the
+   working-tree update, a merge past its 120 s bound) is `failed` with `merge-failed`.
+8. After an advance, an initialized submodule whose checkout is not the commit the
+   superproject now records is listed in `submodules` and reported as
+   `I_SOURCE_REFRESH_SUBMODULE_DRIFT`. The refresh never moves it; a `git add -A` in that
+   checkout would commit a revert of the pointer, so the finding says so.
+9. After an advance, each hub is linted (`--no-lint` skips it); lint findings are reported as
    `W_SOURCE_REFRESH_LINT` and never undo or fail the advance.
 
 Skips for safety are findings (`W_SOURCE_REFRESH_<REASON>`; `I_` for an optional missing
-checkout, `locked` and `wrong-branch`) with exit 0. Exit codes: `0` every checkout current,
-advanced or skipped; `75` (`ExitCode.TEMPFAIL`) at least one fetch failed, retry later; `1` a
-real error (a failed merge, git missing). The run is idempotent. The `--json` envelope's
-`data.sources[]` carries `state` (`advanced`, `current`, `would-advance`, `skipped`,
-`failed`), `reason`, `before`/`target`/`after`, `ahead`/`behind`, `fetch` and `lint`.
+checkout, `locked`, `head-moved` and `wrong-branch`) with exit 0. Exit codes: `0` every checkout
+current, advanced or skipped; `75` (`ExitCode.TEMPFAIL`) at least one fetch failed, retry later;
+`1` a real error: `failed` with `merge-failed` (above) or `git-error` (git could not compare
+HEAD with its upstream or read the change set or the working tree), or git missing. The run is
+idempotent. The `--json` envelope's `data.sources[]` carries `state` (`advanced`, `current`,
+`would-advance`, `skipped`, `failed`), `reason`, `before`/`target`/`after`, `ahead`/`behind`,
+`fetch`, `lint` and `submodules`.
 
 **Triggers.** Two, and no other clock:
 
@@ -151,8 +182,12 @@ real error (a failed merge, git missing). The run is idempotent. The `--json` en
   on every ref update in every repository. It acts only in the `committed` state, only for a
   `refs/remotes/origin/<default>` update, only in a repository listed in the link-source
   index, and then starts `skillex source refresh <name> --no-fetch --lock-timeout 120`
-  detached. It always exits 0 (a non-zero in `prepared` would abort the transaction), forks
-  nothing on its fast path, never waits, and chains to the repository's own hook. A push from
+  detached. It never exits non-zero on its own (a non-zero in `prepared` would abort the
+  transaction), never waits, and chains to the repository's own hook. Its fast path forks
+  nothing and does not read the transaction at all: it resolves the repository's git common
+  dir with shell builtins, and unless the state is `committed` and that dir is in the index,
+  it `exec`s the repository's own hook (or exits 0) with stdin untouched, so a clone or fetch
+  of a repository with 100k refs costs nothing. A push from
   any worktree of a link-source repository updates the shared remote-tracking ref, so it
   fires. The index is `$XDG_CACHE_HOME/skillex/link-sources.tsv` (`<git common dir>`, source,
   default branch), rewritten by every full, non-dry-run `skillex source refresh`. Skillex's own
@@ -162,6 +197,12 @@ real error (a failed merge, git missing). The run is idempotent. The `--json` en
   pulls.
 - *Clock (pushes made elsewhere: another clone, CI, another machine).* The Candybar
   `skillex-source-refresh` (`.candybars/`), `skillex source refresh --json` every 10 minutes.
+
+**Deploy order.** `source refresh` first ships in `@delorenj/skillex` 0.6.0. The Candybar runs
+the installed launcher (`~/.local/bin/skillex`), so resume it only after 0.6.0 is published
+(merge to main; `publish.yml` publishes) and the launcher is upgraded; an older install has no
+`source` command and would exit 1 on every tick. The hook is safe in any order: it does nothing
+until the index exists, and only `source refresh` writes the index.
 
 ## Vendor commands and link sources
 

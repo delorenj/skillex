@@ -1,6 +1,6 @@
 name skillex
 bin skillex
-version "0.5.1"
+version "0.6.0"
 about "Manage the canonical skill catalog and agent activation roots."
 usage "[options] [command]"
 flag --usage-spec help="Print the usage specification."

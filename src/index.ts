@@ -385,6 +385,7 @@ export {
   refreshSources,
   type SourceRefreshOptions,
   type SourceRefreshResult,
+  type SubmoduleDrift,
 } from "./core/source-refresh.js";
 export { inspectVendorStatus, listVendorSources, showVendorSource } from "./core/vendor-inspect.js";
 export { syncVendorSources } from "./core/vendor-sync.js";
