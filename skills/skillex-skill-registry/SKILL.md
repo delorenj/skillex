@@ -5,6 +5,8 @@ description: Operate the Skillex catalog, reference-only sets and packs, skill m
 
 # Skillex registry
 
+For portable interactive reports and small tools, read [interactive artifact authoring](subskills/interactive-artifacts/SUBSKILL.md).
+
 - `github.com/delorenj/skills` is the canonical source for Skillex skills.
 - The skills are tracked as submodule `all-skills` inside the Skillex repository.
 

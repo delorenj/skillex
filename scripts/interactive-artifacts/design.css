@@ -1,0 +1,16 @@
+/* Adapted from OpenIntelligentUI packages/design-system/src/index.ts at
+   6f93d01581ac97d46ef1ac8ebc078e36c50bd4cf. See MIT-LICENSE.txt. */
+:root {
+  --color-background-primary: #ffffff;
+  --color-background-secondary: #f7f6f3;
+  --color-text-primary: #1a1a1a;
+  --color-text-info: #185FA5;
+  --color-border-tertiary: rgba(0, 0, 0, 0.15);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --border-radius-md: 8px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-sans); color: var(--color-text-primary); }
+button, input { font: inherit; }
+a { color: var(--color-text-info); }
+svg .arr { stroke: #73726c; stroke-width: 1.5; fill: none; }

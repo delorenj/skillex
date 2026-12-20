@@ -1,0 +1,7 @@
+{
+  "title": "Run budget calculator",
+  "description": "An illustrative, offline calculator for estimating run costs against a budget.",
+  "html": "calculator.html",
+  "css": "calculator.css",
+  "js": "calculator.js"
+}

@@ -1,0 +1,18 @@
+<!-- THESIS: A small planning worksheet, not a live spend dashboard.
+OWN-WORLD: A blue-and-white ledger with system text, ruled totals, and native controls.
+STORY: Change illustrative assumptions and compare projected cost with budget.
+FIRST VIEWPORT: explanation above assumptions and projected totals; reset alongside inputs.
+FORM: responsive calculation worksheet. -->
+<main>
+  <header><p class="kicker">ILLUSTRATIVE PLANNING TOOL</p><h1>Run budget calculator</h1><p>Estimate a batch before you run it. These are example assumptions, not measured spend or provider prices.</p><a href="#method">How the estimate works</a></header>
+  <div class="worksheet">
+    <section aria-labelledby="assumptions"><h2 id="assumptions">Your assumptions</h2><form id="calculator" novalidate>
+      <label for="runs">Number of runs</label><span class="hint">Whole runs, from 0 to 1,000,000</span><input id="runs" type="number" min="0" max="1000000" step="1" value="100">
+      <label for="cost">Cost per run (USD)</label><span class="hint">0 to 1,000,000 dollars; at most 2 decimal places</span><input id="cost" type="number" min="0" max="1000000" step="any" value="0.25">
+      <label for="budget">Budget (USD)</label><span class="hint">0 to 1,000,000,000 dollars; at most 2 decimal places</span><input id="budget" type="number" min="0" max="1000000000" step="any" value="50">
+      <p id="error" class="error" role="alert"></p><button type="reset">Reset assumptions</button>
+    </form></section>
+    <section class="results" aria-labelledby="estimate"><h2 id="estimate">Estimate</h2><dl><div><dt>Projected cost</dt><dd id="total">$25.00</dd></div><div><dt>Budget remaining</dt><dd id="remaining">$25.00</dd></div><div><dt>Runs within budget</dt><dd id="capacity">200</dd></div></dl><p id="status" aria-live="polite">Within budget</p><p>Values stay in this page only. Reload or reset restores the example.</p></section>
+  </div>
+  <section id="method" class="method"><h2>Method &amp; provenance</h2><p>Projected cost = runs × cost per run. Remaining = budget − projected cost. Runs within budget = floor(budget ÷ cost per run). A free run has no cost-based limit. Inputs use whole cents to avoid floating-point budget boundary errors.</p><p>Inputs are invented for this example. Check your actual provider terms and usage before making decisions. <a href="https://en.wikipedia.org/wiki/Budget" target="_blank" rel="noopener noreferrer">Read about budgets</a>.</p></section>
+</main>
