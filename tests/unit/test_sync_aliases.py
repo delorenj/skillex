@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import skillex.core.aliases as aliases
 from skillex.core.aliases import (
     GLOBAL_CLI_ALIASES,
     NEVER_TOUCH,
@@ -461,16 +462,39 @@ def test_never_touch_dirs_are_untouched_even_with_fix_aliases(
         assert not list((sandbox.home / owner).glob("skills.pre-skillex-*"))
 
 
-def test_check_aliases_skips_any_path_with_a_never_touch_component(
+def test_protected_ancestors_outside_scope_do_not_suppress_aliases(tmp_path: Path) -> None:
+    for owner in sorted(NEVER_TOUCH):
+        for is_global in (True, False):
+            base = tmp_path / owner / ("global" if is_global else "project")
+            root = base / ".agents" / "skills"
+            root.mkdir(parents=True)
+            expected = GLOBAL_CLI_ALIASES if is_global else PROJECT_CLI_ALIASES
+            statuses = check_aliases(base, root, is_global=is_global)
+            assert {s.path for s in statuses} == {base / p for p in expected}
+            assert all(s.kind == "absent" for s in statuses)
+            result = ensure_aliases(base, root, Reporter(), is_global=is_global)
+            assert {s.path for s in result} == {base / p for p in expected}
+            assert all(s.ok for s in result)
+            assert all((base / p).is_symlink() for p in expected)
+
+
+def test_check_aliases_skips_protected_components_within_scope(
     sandbox: Sandbox,
+    monkeypatch,
 ) -> None:
-    """The guard itself: every alias under a ``NEVER_TOUCH`` base is filtered out
-    before the filesystem is even consulted."""
+    """Even an accidentally declared nested protected alias is never visited."""
     root = sandbox.global_root
     root.mkdir(parents=True)
-    for owner in sorted(NEVER_TOUCH):
-        assert check_aliases(sandbox.home / owner, root, is_global=True) == []
-        assert check_aliases(sandbox.home / owner, root, is_global=False) == []
+    protected = tuple(Path(owner) / "nested" / "skills" for owner in sorted(NEVER_TOUCH))
+    monkeypatch.setattr(aliases, "GLOBAL_CLI_ALIASES", (*protected, Path(".claude/skills")))
+    seeded = seed_never_touch(sandbox.home)
+    before = {owner: tree_contents(sandbox.home / owner) for owner in seeded}
+    statuses = check_aliases(sandbox.home, root, is_global=True)
+    assert [status.path for status in statuses] == [sandbox.home / ".claude/skills"]
+    ensure_aliases(sandbox.home, root, Reporter(), is_global=True, fix=True)
+    assert (sandbox.home / ".claude/skills").is_symlink()
+    assert {owner: tree_contents(sandbox.home / owner) for owner in seeded} == before
+    assert all(not (sandbox.home / p).exists() for p in protected)
 
 
 # ---------------------------------------------------------------------------

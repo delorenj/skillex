@@ -88,7 +88,7 @@ def check_aliases(base: Path, root: Path, *, is_global: bool) -> list[AliasStatu
     out: list[AliasStatus] = []
     root_real = Path(os.path.realpath(root))
     for alias in alias_paths(base, is_global=is_global):
-        if alias.parts and any(part in NEVER_TOUCH for part in alias.parts):
+        if any(part in NEVER_TOUCH for part in alias.relative_to(base).parts):
             continue
         if alias.is_symlink():
             resolved = Path(os.path.realpath(alias))
