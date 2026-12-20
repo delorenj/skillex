@@ -61,6 +61,18 @@ jobs:
             | tar -xz -C "$RUNNER_TEMP"
           sudo install -m 755 "$RUNNER_TEMP/usage" /usr/local/bin/usage
           usage --version
+      - uses: actions/setup-python@v6
+        if: steps.version.outputs.new == 'true'
+        with:
+          python-version: '3.12'
+      - name: Install isolated browser test dependencies
+        if: steps.version.outputs.new == 'true'
+        run: |
+          python -m venv "$RUNNER_TEMP/skillex-browser-venv"
+          "$RUNNER_TEMP/skillex-browser-venv/bin/python" -m pip install -r scripts/interactive-artifacts/requirements-browser.txt
+          echo "$RUNNER_TEMP/skillex-browser-venv/bin" >> "$GITHUB_PATH"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/skillex-playwright" >> "$GITHUB_ENV"
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/skillex-playwright" "$RUNNER_TEMP/skillex-browser-venv/bin/python" -m playwright install --with-deps chromium
       - if: steps.version.outputs.new == 'true'
         run: npm ci
       - if: steps.version.outputs.new == 'true'
