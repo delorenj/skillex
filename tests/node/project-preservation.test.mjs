@@ -213,3 +213,71 @@ it("preserves explicitly named replacements while adding one canonical project s
   assert.equal(realpathSync(join(root, "gamma")), join(registry, "all-skills", "gamma"));
   assert.deepEqual(run(...args).data.changes, []);
 });
+
+it("refuses an unrelated sibling moved after the clean receipt is published", (t) => {
+  const base = mkdtempSync(join(tmpdir(), "skrill-76-final-boundary-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const home = join(base, "home");
+  const project = join(base, "project");
+  const registry = join(base, "registry");
+  const state = join(base, "state");
+  const write = (path, value) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, value);
+  };
+  mkdirSync(home);
+  mkdirSync(project);
+  mkdirSync(join(registry, "sets"), { recursive: true });
+  mkdirSync(join(registry, "packs"));
+  for (const name of ["alpha", "beta", "gamma"])
+    write(join(registry, "all-skills", name, "SKILL.md"), `# ${name}\n`);
+  write(join(home, ".agents", "skills.json"), "{}\n");
+  write(
+    join(project, ".agents", "skills.json"),
+    JSON.stringify({ inherit_global: false, skills: ["alpha", "beta"] }),
+  );
+  const cli = join(process.cwd(), "dist", "cli.js");
+  const env = { ...process.env, HOME: home, XDG_STATE_HOME: state, PROBE_PROJECT: project };
+  const preload = join(base, "inject.mjs");
+  write(
+    preload,
+    `import fs from 'node:fs';\nimport { syncBuiltinESMExports } from 'node:module';\nconst rename = fs.promises.rename;\nfs.promises.rename = async function(a,b,...rest) { const result = await rename.call(this,a,b,...rest); if (b.includes('/activations/v2/') && b.endsWith('.json')) { const data = JSON.parse(fs.readFileSync(b)).data; const project = process.env.PROBE_PROJECT; if (data.overrides && !data.preservation && !data.pending && fs.readFileSync(project+'/.agents/skills.json','utf8').includes('gamma') && !fs.existsSync(project+'/injected')) { fs.renameSync(project+'/.agents/skills/beta', project+'/beta-moved'); fs.writeFileSync(project+'/injected', 'done'); } } return result; };\nsyncBuiltinESMExports();\n`,
+  );
+  const run = (args, inject = false) => {
+    const child = spawnSync(
+      process.execPath,
+      [
+        ...(inject ? ["--import", preload] : []),
+        cli,
+        ...args,
+        "--registry-root",
+        registry,
+        "--json",
+      ],
+      { cwd: project, env, encoding: "utf8" },
+    );
+    assert.equal(child.stderr, "", child.stderr);
+    return JSON.parse(child.stdout);
+  };
+  assert.equal(run(["sync", "--scope", "project", "--project", project]).exit, 0);
+  const root = join(project, ".agents", "skills");
+  const alpha = join(root, "alpha");
+  const beta = join(root, "beta");
+  const betaInode = lstatSync(beta).ino;
+  unlinkSync(alpha);
+  mkdirSync(alpha);
+  write(join(alpha, "SKILL.md"), "foreign\n");
+  const result = run(
+    ["preserve", "gamma", "--project", project, "--override", "alpha", "--apply"],
+    true,
+  );
+  assert.equal(result.exit, 4, JSON.stringify(result));
+  assert.ok(result.findings.some(({ code }) => code === "E_OWNERSHIP_CHANGED"));
+  assert.equal(lstatSync(join(project, "beta-moved")).ino, betaInode);
+  assert.throws(() => lstatSync(beta), { code: "ENOENT" });
+  assert.throws(() => lstatSync(join(root, "gamma")), { code: "ENOENT" });
+  const receiptDir = join(state, "skillex", "activations", "v2");
+  const receipt = JSON.parse(readFileSync(join(receiptDir, readdirSync(receiptDir)[0]), "utf8"));
+  assert.equal(receipt.data.links[beta].ino, String(betaInode));
+  assert.equal(receipt.data.links[join(root, "gamma")], undefined);
+});

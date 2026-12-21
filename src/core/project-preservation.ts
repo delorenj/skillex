@@ -208,10 +208,27 @@ export async function preserveProject(skill: string, options: PreserveOptions) {
             "State changed before preservation receipt publication.",
             "E_OWNERSHIP_CHANGED",
           );
+        const guard = async () => {
+          for (const [path, identity] of Object.entries({
+            ...current.clean.directories,
+            ...current.clean.links,
+            ...current.clean.overrides,
+          })) {
+            const item = await entry(path);
+            if (!item || !matches(item, identity))
+              refuse(
+                path,
+                "A preserved activation identity changed during reconciliation.",
+                "E_OWNERSHIP_CHANGED",
+              );
+          }
+        };
+        await guard();
         snap = await writeActivationReceipt(snap, current.clean, receiptOptions);
         const result = await reconcileUnlocked(
           opts,
           new Map([[current.manifest.path, current.after]]),
+          { plan: current.plan, guard },
         );
         if (!result.ok) throw new SkillexError(result.exit, result.findings);
         return makeResult(command, {

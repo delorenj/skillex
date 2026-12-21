@@ -1055,6 +1055,7 @@ async function executeScope(
   state: ScopeExecution,
   phase: "add" | "remove",
   mark: (change?: SyncChange) => void,
+  guard?: () => Promise<void>,
 ): Promise<void> {
   let { snapshot, data } = state;
   const { directories } = state;
@@ -1086,6 +1087,7 @@ async function executeScope(
     (operation) =>
       (operation.target === undefined && operation.children === undefined) === (phase === "remove"),
   )) {
+    await guard?.();
     checkCancelled(work.options, operation.path);
     await checkParents(work, operation.path, directories);
     if (operation.previous) await inspectOwnedNode(operation.path, operation.previous);
@@ -1110,6 +1112,7 @@ async function executeScope(
     };
     snapshot = await writeActivationReceipt(snapshot, { ...data, pending }, work.receiptOptions);
     // Cancellation begins only after prepared identities are durably journaled.
+    await guard?.();
     checkCancelled(work.options, operation.path);
     await checkParents(work, operation.path, directories);
     await verifyOperationSources(work, operation);
@@ -1154,6 +1157,7 @@ async function executeScope(
 export async function reconcileUnlocked(
   options: SyncOptions = {},
   expected: ReadonlyMap<string, unknown> = new Map(),
+  bounded?: { readonly plan: SyncScopePlan; readonly guard: () => Promise<void> },
 ): Promise<ResultEnvelope<SyncResult | null>> {
   let prepared: PreparedSync | undefined;
   let wrote = false;
@@ -1164,6 +1168,24 @@ export async function reconcileUnlocked(
   };
   try {
     prepared = await prepareSyncUnlocked(options, new Map(), expected);
+    if (bounded) {
+      await bounded.guard();
+      const activationPlan = (plan: SyncScopePlan) => ({
+        ...plan,
+        changes: plan.changes.filter((item) => item.action !== "write-receipt"),
+      });
+      if (
+        prepared.scopes.length !== 1 ||
+        !prepared.scopes[0] ||
+        JSON.stringify(activationPlan(prepared.scopes[0].plan)) !==
+          JSON.stringify(activationPlan(bounded.plan))
+      )
+        refuse(
+          prepared.scopes[0]?.plan.activationRoot ?? "",
+          "Activation plan changed after the preservation preview.",
+          "E_OWNERSHIP_CHANGED",
+        );
+    }
     for (const work of prepared.scopes) {
       if (work.recovery) {
         mark();
@@ -1183,9 +1205,11 @@ export async function reconcileUnlocked(
     for (const phase of ["add", "remove"] as const) {
       for (const work of prepared.scopes) {
         const state = states.get(work);
-        if (state && work.plan.changes.length) await executeScope(work, state, phase, mark);
+        if (state && work.plan.changes.length)
+          await executeScope(work, state, phase, mark, bounded?.guard);
       }
     }
+    await bounded?.guard();
     checkCancelled(options);
     return makeResult(
       "sync",
