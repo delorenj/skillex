@@ -289,9 +289,14 @@ async function ownerFor(target: Target, replacing?: string): Promise<Owner> {
     return { kind: "profile", state };
   }
   const snapshot = await readActivationReceipt<ActivationData>(target.base, target.receiptOptions);
-  const data = snapshot.document
+  const data: ActivationData = snapshot.document
     ? validateData(snapshot.document.data, target.root, target.aliases, snapshot.path)
     : { version: 1 as const, links: {}, directories: {}, sources: [] };
+  if (data.preservation || Object.keys(data.overrides ?? {}).length)
+    migrationRefusal(
+      snapshot.path,
+      "Explicit project preservation state prevents activation migration; preserve the existing root and recover pending work first.",
+    );
   if (data.pending)
     migrationRefusal(
       snapshot.path,

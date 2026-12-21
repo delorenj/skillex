@@ -40,4 +40,12 @@ export interface ActivationData {
   readonly directories: Readonly<Record<string, EntryIdentity>>;
   readonly sources: readonly SourceRevision[];
   readonly pending?: ActivationJournal;
+  /** Explicit project-local foreign objects, never owned or removed by Skillex. */
+  readonly overrides?: Readonly<Record<string, EntryIdentity>>;
+  readonly preservation?: {
+    readonly skill: string;
+    readonly names: readonly string[];
+    readonly before: Readonly<Record<string, unknown>>;
+    readonly after: Readonly<Record<string, unknown>>;
+  };
 }

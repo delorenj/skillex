@@ -1,4 +1,5 @@
 import { Argument, type Command, Option } from "commander";
+import { preserveProject } from "../core/project-preservation.js";
 import {
   disableSelection,
   ExitCode,
@@ -67,6 +68,29 @@ function scopeOptions(command: Command): Command {
 }
 
 export function registerSelectionCommands(program: Command, output: Output): void {
+  program
+    .command("preserve <skill>")
+    .description(
+      "Add one project skill while explicitly preserving named replaced links; previews by default.",
+    )
+    .requiredOption("--project <path>", "Project root.")
+    .requiredOption("--override <name...>", "Names of replaced receipt-managed links to preserve.")
+    .option("--apply", "Apply the bounded transaction.")
+    .action(async (skill: string, _local, command: Command) => {
+      const options = command.optsWithGlobals<{
+        project: string;
+        override: string[];
+        apply?: boolean;
+        registryRoot?: string;
+      }>();
+      const result = await preserveProject(skill, {
+        project: options.project,
+        names: options.override,
+        ...(options.apply ? { apply: true } : {}),
+        ...(options.registryRoot ? { registryRoot: options.registryRoot } : {}),
+      });
+      output.emit(result, result.data ? `${JSON.stringify(result.data, null, 2)}\n` : "");
+    });
   async function run(
     command: Command,
     action: (options: SelectionOptions) => Promise<ResultEnvelope<SelectionResult | null>>,

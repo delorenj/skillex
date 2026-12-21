@@ -240,7 +240,15 @@ export function validateData(
     );
   if (
     !record(raw) ||
-    !exact(raw, ["version", "links", "directories", "sources", "pending"]) ||
+    !exact(raw, [
+      "version",
+      "links",
+      "directories",
+      "sources",
+      "pending",
+      "overrides",
+      "preservation",
+    ]) ||
     raw.version !== 1 ||
     !record(raw.links) ||
     !record(raw.directories) ||
@@ -269,6 +277,37 @@ export function validateData(
     )
       return invalid();
   }
+  if (raw.overrides !== undefined) {
+    if (!record(raw.overrides)) return invalid();
+    for (const [path, value] of Object.entries(raw.overrides))
+      if (
+        dirname(path) !== root ||
+        !isSkillName(path.slice(root.length + 1)) ||
+        !validIdentity(value) ||
+        Object.hasOwn(raw.links, path) ||
+        !raw.directories[root]
+      )
+        return invalid();
+  }
+  if (raw.preservation !== undefined) {
+    const intent = raw.preservation;
+    if (
+      !record(intent) ||
+      !exact(intent, ["skill", "names", "before", "after"]) ||
+      !isSkillName(intent.skill) ||
+      !Array.isArray(intent.names) ||
+      !intent.names.length ||
+      !intent.names.every(isSkillName) ||
+      new Set(intent.names).size !== intent.names.length ||
+      intent.names.includes(intent.skill) ||
+      !record(intent.before) ||
+      !record(intent.after) ||
+      !record(raw.overrides) ||
+      !intent.names.every((name) => Object.hasOwn(raw.overrides as object, join(root, name))) ||
+      raw.pending
+    )
+      return invalid();
+  }
   const pending = raw.pending;
   if (pending !== undefined) {
     if (
@@ -285,6 +324,11 @@ export function validateData(
       (pending.previous !== undefined && !validNode(pending.previous)) ||
       (pending.next !== undefined && !validNode(pending.next)) ||
       (!pending.previous && !pending.next)
+    )
+      return invalid();
+    if (
+      record(raw.overrides) &&
+      (Object.hasOwn(raw.overrides, pending.path) || pending.path === root)
     )
       return invalid();
     for (const node of [pending.previous, pending.next])
@@ -322,7 +366,13 @@ export function replaceOwnership(
     for (const [name, child] of Object.entries(node.children ?? {}))
       links[join(path, name)] = child;
   } else if (node) links[path] = node.identity;
-  return { version: 1, links, directories, sources: data.sources };
+  return {
+    version: 1,
+    links,
+    directories,
+    sources: data.sources,
+    ...(data.overrides ? { overrides: data.overrides } : {}),
+  };
 }
 
 export function lexicalTarget(path: string, raw: string): string {

@@ -45,6 +45,7 @@ The list below is derived from this hub's `usage.kdl` by `skillex skill commands
 - `skillex bmad spec build` — `--client <CLIENT>`, `--project-name <PROJECT_NAME>`, `--core <CORE>`, `--spec-path <SPEC_PATH>`, `--include-observed-runtime`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex bmad plan` — `--adopt-committed-runtime`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex bmad apply` — `--adopt-committed-runtime`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
+- `skillex preserve` — `--project <PROJECT>`, `--override <OVERRIDE>`, `--apply`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex init` — `--scope <SCOPE>`, `-g --global`, `--project <PROJECT>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex enable` — `--scope <SCOPE>`, `-g --global`, `--project <PROJECT>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
 - `skillex disable` — `--scope <SCOPE>`, `-g --global`, `--project <PROJECT>`, `--dry-run`, `--json`, `--registry-root <REGISTRY_ROOT>`, `-V --version`
@@ -201,6 +202,14 @@ source, `-g` targets global mise configs. If the installed version lacks the
 command, upgrade the CLI rather than hand-editing a consumer as a one-off remedy.
 A refused mixed/unsupported config is not clean; extend the command and retest.
 Follow the currently authorized pilot/rollout boundary, not an unbounded sweep.
+
+## Explicit project preservation
+
+For a receipt-managed project link replaced by authored local content, use the
+bounded `skillex preserve` preview/apply flow documented in the repository's
+`docs/implementation/project-preservation.md`.
+It preserves named replacements as unowned overrides; ordinary sync does not
+silently adopt them. Linux only; no global or profile scope.
 
 ## Operate
 

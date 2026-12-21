@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, realpath, rename, rmdir, symlink, unlink } from "node:fs/promises";
+import { link, mkdir, readdir, realpath, rename, rmdir, symlink, unlink } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual, promisify } from "node:util";
 import {
@@ -252,7 +252,13 @@ async function verifySelectedSet(scope: ResolvedScope): Promise<void> {
 }
 
 function withoutPending(data: ActivationData): ActivationData {
-  return { version: 1, links: data.links, directories: data.directories, sources: data.sources };
+  return {
+    version: 1,
+    links: data.links,
+    directories: data.directories,
+    sources: data.sources,
+    ...(data.overrides ? { overrides: data.overrides } : {}),
+  };
 }
 
 async function inspectRecovery(data: ActivationData): Promise<Recovery | undefined> {
@@ -419,14 +425,28 @@ async function buildScope(
   forbiddenRoots: readonly string[],
   verifySet: (scope: ResolvedScope) => Promise<void> = verifySelectedSet,
   registries: readonly RegistrySelection[] = [scope.registry],
+  simulatedData?: ActivationData,
 ): Promise<ScopeWork> {
   const root = join(scope.root, ".agents", "skills");
   const aliases = aliasPaths(scope.root, scope.scope);
   const receiptOptions = { ...options, forbiddenRoots };
   const snapshot = await readActivationReceipt<ActivationData>(scope.root, receiptOptions);
-  const rawData = snapshot.document
+  const storedData = snapshot.document
     ? validateData(snapshot.document.data, root, aliases, snapshot.path)
     : emptyData();
+  const rawData = simulatedData ?? storedData;
+  if (rawData.preservation)
+    refuse(
+      snapshot.path,
+      "A preservation transaction is pending; retry its explicit command.",
+      "E_ACTIVATION_RECEIPT",
+    );
+  if (scope.scope !== "project" && rawData.overrides)
+    refuse(snapshot.path, "Overrides are project-only.", "E_ACTIVATION_RECEIPT");
+  if (rawData.overrides && scope.mode !== "composed")
+    refuse(root, "Overrides require a real composed root.");
+  for (const [path, expected] of Object.entries(rawData.overrides ?? {}))
+    await requireIdentity(path, expected);
   const recovery = await inspectRecovery(rawData);
   const data = recovery?.data ?? rawData;
   const parents = await destinationParents(scope, [root, ...aliases]);
@@ -462,7 +482,13 @@ async function buildScope(
       else links[path] = recordIdentity(actual);
     }
   }
-  const currentData: ActivationData = { version: 1, links, directories, sources: data.sources };
+  const currentData: ActivationData = {
+    version: 1,
+    links,
+    directories,
+    sources: data.sources,
+    ...(data.overrides ? { overrides: data.overrides } : {}),
+  };
   const selected = new Map(scope.bindings.map((binding) => [binding.name, binding.path]));
   for (const target of selected.values()) {
     if (within(target, root) || within(root, target))
@@ -552,6 +578,7 @@ async function buildScope(
   } else {
     for (const [name, target] of selected) {
       const path = join(root, name);
+      if (data.overrides?.[path]) continue;
       const actual = await read(path);
       let correct = false;
       if (actual?.info.isSymbolicLink()) {
@@ -618,22 +645,26 @@ async function buildScope(
   if (scope.set) sources.push(await sourceRevision("set", scope.set.path));
   const changes: SyncChange[] = [
     ...(recovery ? [change(scope.scope, "recover", root)] : []),
+    ...(simulatedData && !isDeepStrictEqual(sansDevice(simulatedData), sansDevice(storedData))
+      ? [change(scope.scope, "write-receipt", snapshot.path)]
+      : []),
     ...parents.missing.map((path) => change(scope.scope, "create-directory", path)),
     ...operations.flatMap((operation) => operation.changes),
   ];
   if (
-    changes.length ||
-    (snapshot.document &&
-      JSON.stringify(
-        sansDevice({
-          ...currentData,
-          sources: settledRevisions(
-            sources,
-            rawData.sources,
-            new Set(registries.map((registry) => join(registry.root, "all-skills"))),
-          ),
-        }),
-      ) !== JSON.stringify(sansDevice(withoutPending(rawData))))
+    !changes.some((item) => item.action === "write-receipt") &&
+    (changes.length ||
+      (snapshot.document &&
+        JSON.stringify(
+          sansDevice({
+            ...currentData,
+            sources: settledRevisions(
+              sources,
+              rawData.sources,
+              new Set(registries.map((registry) => join(registry.root, "all-skills"))),
+            ),
+          }),
+        ) !== JSON.stringify(sansDevice(withoutPending(rawData)))))
   )
     changes.push(change(scope.scope, "write-receipt", snapshot.path));
   return {
@@ -800,6 +831,33 @@ export async function preflightDerivedActivation(
   return work.plan;
 }
 
+/** Read-only bounded simulation for an explicit preservation transaction. */
+export async function preflightPreservation(
+  options: SyncOptions,
+  raw: unknown,
+  data: ActivationData,
+): Promise<SyncScopePlan> {
+  const resolved = await resolveSelectionWithManifests(
+    options,
+    new Map([[join(options.project ?? "", ".agents", "skills.json"), raw]]),
+  );
+  if (!resolved.ok || !resolved.data) throw new SkillexError(resolved.exit, resolved.findings);
+  const scope = resolved.data.scopes.find((item) => item.scope === "project");
+  if (!scope || resolved.data.writeScopes.length !== 1 || scope.mode !== "composed")
+    refuse(options.project ?? "", "Preservation requires one composed project scope.");
+  const selected = [scope];
+  return (
+    await buildScope(
+      scope,
+      options,
+      await forbiddenActivationRoots(resolved.data.scopes, selected),
+      verifySelectedSet,
+      resolved.data.scopes.map((item) => item.registry),
+      data,
+    )
+  ).plan;
+}
+
 /** Read-only internal preparation; callers must not retain it across lock acquisitions. */
 export async function prepareSyncUnlocked(
   options: SyncOptions = {},
@@ -917,11 +975,25 @@ async function publishPrepared(
   await inspectOwnedNode(staged, node);
   if (await entry(destination))
     refuse(destination, "Foreign content blocks activation publication.");
-  // rename preserves the staged symlink inode on every supported platform.
-  // link() follows the source symlink on macOS, so it cannot publish aliases.
-  // The lock and immediate absence check guard cooperating writers; this is
-  // not an atomic no-clobber primitive against nonparticipating external writes.
-  await rename(staged, destination);
+  // Linux hard-link publication of a symlink is atomic and refuses an occupied destination.
+  // Other platforms retain the existing verified rename behavior.
+  if (
+    process.platform === "linux" &&
+    node.identity.kind === "link" &&
+    Object.keys(work.data.overrides ?? {}).length > 0 &&
+    dirname(destination) === work.plan.activationRoot
+  ) {
+    try {
+      await link(staged, destination);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST")
+        refuse(destination, "Foreign content blocks activation publication.");
+      throw error;
+    }
+    await requireIdentity(destination, node.identity);
+    await requireIdentity(staged, node.identity);
+    await unlink(staged);
+  } else await rename(staged, destination);
   await requireIdentity(destination, node.identity);
 }
 

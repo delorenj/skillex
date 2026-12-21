@@ -336,6 +336,21 @@ cmd bmad help="Freeze legacy BMAD skills/commands into a versioned reference-onl
 		arg <specPath>
 	}
 }
+cmd preserve help="Add one project skill while explicitly preserving named replaced links; previews by default." {
+	flag --project help="Project root." required=#true {
+		arg <PROJECT>
+	}
+	flag --override help="Names of replaced receipt-managed links to preserve." required=#true var=#true {
+		arg <OVERRIDE>
+	}
+	flag --apply help="Apply the bounded transaction."
+	flag --json help="Emit a structured result on stdout."
+	flag --registry-root help="Use this local registry checkout." {
+		arg <REGISTRY_ROOT>
+	}
+	flag "-V --version" help="Show the installed package version."
+	arg <skill>
+}
 cmd init help="Create .agents/skills.json without replacing an existing selection. New projects inherit global skills; init creates only the manifest." {
 	flag --scope help="Choose the single scope to change." {
 		arg <SCOPE> {

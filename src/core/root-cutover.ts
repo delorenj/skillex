@@ -636,6 +636,18 @@ async function ownerFor(context: Context, allowed?: readonly MigrationNode[]) {
   const data = snapshot.document
     ? validateData(snapshot.document.data, context.root, context.aliases, snapshot.path)
     : emptyData();
+  if (data.preservation)
+    refuse(
+      snapshot.path,
+      "A preservation transaction is pending; retry its explicit command.",
+      "E_ACTIVATION_RECEIPT",
+    );
+  if (data.overrides && Object.keys(data.overrides).length)
+    refuse(
+      snapshot.path,
+      "Explicit project overrides require preserving the existing activation root.",
+    );
+
   if (data.pending)
     refuse(
       snapshot.path,
