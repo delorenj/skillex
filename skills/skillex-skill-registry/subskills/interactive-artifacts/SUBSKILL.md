@@ -10,14 +10,17 @@ Use this local recipe for reports, diagrams and small tools; it is not an agent 
 From that checkout, run:
 
 ```sh
+# Use a new empty directory; include only these two sanitized outputs in the bundle.
+mkdir -p /path/to/output
 node scripts/interactive-artifacts/assemble.mjs scripts/interactive-artifacts/example/manifest.json /path/to/output/index.html
+node scripts/interactive-artifacts/assemble.mjs scripts/interactive-artifacts/example/guide-manifest.json /path/to/output/guide.html
 node --test scripts/interactive-artifacts/assemble.test.mjs
 python3 scripts/interactive-artifacts/browser_test.py
 ```
 
 For a new artifact supply a JSON manifest with nonempty `title`, `description`, `"actions": "local-only"`, and `html` (a body fragment file); optional `css` and `js` name UTF-8 files relative to the manifest. The assembler renders escaped title and description visibly; do not repeat the title as a body heading. The declaration is an author promise: JavaScript is trusted and may only implement local controls. This is not a JavaScript safety scanner, sanitizer, or sandbox; review scripts and test network behavior before publishing. Parent bridges, prompt actions, provider keys and network APIs are unsupported. A direct `window.sendPrompt` call, including dynamic property access, displays an unsupported message, but this fallback cannot detect arbitrary or alternate JavaScript. Replace all such actions with local controls or explain their absence in the artifact.
 
-The bounded HTML dialect accepts common markup and inline SVG shapes, but rejects image/media/resource elements, inline styles and inline event handlers; use separate CSS and JS. CSS resource URLs, imports and escapes are rejected. HTML ordinary `http(s)` links and fragments work without a parent bridge. Inline SVG must not refer to external resources. Missing files fail with their path. Do not put secrets or private evidence in the bundle. The output is deterministic for the same inputs and includes upstream license and provenance.
+The bounded HTML dialect accepts common markup and inline SVG shapes, but rejects image/media/resource elements, inline styles and inline event handlers; use separate CSS and JS. CSS resource URLs, imports and escapes are rejected. HTML ordinary `http(s)` links and fragments work without a parent bridge. Forward-only relative anchor paths such as `./guide.html#details` and `docs/guide.html` are accepted: path components start with an ASCII letter, digit, `_` or `-` and may also contain `.`, and optional fragments use those characters. Parent or root paths, URL escapes, queries and encoded paths are not supported. Assemble each companion separately into its intended bundle location and explicitly include it; the assembler does not check that a link target exists. Inline SVG must not refer to external resources. Missing source files fail with their path. Do not put secrets or private evidence in the bundle. The output is deterministic for the same inputs and includes upstream license and provenance.
 
 For a local `npm run check`, create an isolated Python 3.12 virtual environment, install `scripts/interactive-artifacts/requirements-browser.txt`, then run that environment's `python -m playwright install chromium` (on a fresh Linux image, use `install --with-deps chromium`). Put its `bin` directory first on `PATH` so the owning test invokes that Python. Missing prerequisites fail rather than silently skip; the Node and publish workflows provision them explicitly.
 

@@ -37,10 +37,15 @@ with tempfile.TemporaryDirectory(prefix='interactive-artifacts-') as tmp:
     assert result.returncode == 0, result.stderr
     example = subprocess.run(['node', str(ASSEMBLER), str(ROOT / 'scripts/interactive-artifacts/example/manifest.json'), str(folder / 'index.html')], capture_output=True, text=True)
     assert example.returncode == 0, example.stderr
+    guide = subprocess.run(['node', str(ASSEMBLER), str(ROOT / 'scripts/interactive-artifacts/example/guide-manifest.json'), str(folder / 'guide.html')], capture_output=True, text=True)
+    assert guide.returncode == 0, guide.stderr
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(folder), **kwargs)
+        def end_headers(self):
+            self.send_header('Content-Security-Policy', "connect-src 'none'")
+            super().end_headers()
         def log_message(self, format, *args):
             pass
 
@@ -101,15 +106,31 @@ with tempfile.TemporaryDirectory(prefix='interactive-artifacts-') as tmp:
                     frame = page.frames[-1] if embedded else page.main_frame
                     assert frame.url.endswith('#method'), frame.url
                     assert all(u.startswith(base + '/index.html') for u in requests), requests
+                    # The external destination is fulfilled by a fake route; this tests navigation, not Wikipedia availability.
                     with page.expect_popup() as pop:
                         target.locator('a[href="https://en.wikipedia.org/wiki/Budget"]').click()
                     popup = pop.value
                     popup.wait_for_load_state()
                     assert popup.url.startswith('https://en.wikipedia.org/wiki/Budget'), popup.url
                     popup.close()
+                    target.locator('a[href="./guide.html#details"]').click()
+                    target.get_by_role('heading', name='Reading the example').wait_for()
+                    frame = page.frames[-1] if embedded else page.main_frame
+                    assert frame.url == base + '/guide.html#details', frame.url
+                    if embedded:
+                        assert frame.evaluate('self.origin') == 'null'
+                    target.locator('a[href="./index.html"]').click()
+                    target.locator('#total').get_by_text('$25.00').wait_for()
+                    assert frame.url == base + '/index.html', frame.url
+                    if embedded:
+                        with frame.expect_navigation():
+                            page.locator('iframe').evaluate('(e) => e.src = e.src')
+                    else:
+                        page.reload()
+                    assert target.locator('#runs').input_value() == '100'
                     assert not errors, errors
-                    assert all(u.startswith(base + '/index.html') or u.startswith('https://en.wikipedia.org/wiki/Budget') for u in requests), requests
-                    print(f'PASS width={width} embedded={embedded}: controls, links, reload, request boundary')
+                    assert all(u.startswith(base + '/index.html') or u.startswith(base + '/guide.html') or u.startswith('https://en.wikipedia.org/wiki/Budget') for u in requests), requests
+                    print(f'PASS width={width} embedded={embedded}: controls, relative round-trip, reload, fragment, external fake route, request boundary')
                     context.close()
             browser.close()
     finally:

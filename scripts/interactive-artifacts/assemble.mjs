@@ -9,6 +9,11 @@ function read(path, label) {
   try { return readFileSync(path, 'utf8'); } catch (e) { throw new Error(`Missing or unreadable ${label}: ${path} (${e.message})`); }
 }
 function block(text, tag) { return text.replace(new RegExp(`</${tag}`, 'gi'), `<\\/${tag}`); }
+// A forward-only path stays within the output document's bundle directory.
+// Deliberately exclude URL encoding, queries and dot segments from this dialect.
+function linkAllowed(value) {
+  return /^(?:#|https?:\/\/)/i.test(value) || /^(?:\.\/)?[a-z0-9_-][a-z0-9._-]*(?:\/[a-z0-9_-][a-z0-9._-]*)*(?:#[a-z0-9_.-]+)?$/i.test(value);
+}
 
 // Deliberately bounded trusted-author HTML dialect. Resource-bearing elements and
 // inline handlers/styles are not supported; use inline SVG, CSS and separate JS.
@@ -35,7 +40,7 @@ function validateHtml(html) {
       const value = a[2] ?? a[3] ?? a[4] ?? '';
       if (key === 'style' || key.startsWith('on') || /url\s*\(|\\|&/i.test(value) && !(name === 'a' && key === 'href')) throw new Error(`Unsupported HTML attribute ${key} on <${name}>; use separate CSS and local-only JS.`);
       if (['src', 'srcset', 'href', 'xlink:href', 'poster', 'data', 'action', 'formaction', 'background', 'cite'].includes(key)) {
-        if (name !== 'a' || key !== 'href' || !/^(?:#|https?:\/\/)/i.test(value)) throw new Error(`Unsupported resource ${key}=${value} on <${name}>; inline assets and use ordinary https/http or fragment links.`);
+        if (name !== 'a' || key !== 'href' || !linkAllowed(value)) throw new Error(`Unsupported resource ${key}=${value} on <${name}>; use http(s), fragments or forward-only relative links and include their targets in the bundle.`);
       }
     }
   }

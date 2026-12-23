@@ -23,6 +23,11 @@ test('missing dependencies and action declaration identify recovery', () => {
   assert.throws(() => assemble({ ...fixture, title: ' ' }), /non-empty title and description/);
 });
 test('ordinary links and inline SVG survive', () => {
-  const html = '<a href="#method">Method</a><a href="https://example.com">Read</a><svg><circle cx="5" cy="5" r="4"></circle></svg>';
+  const html = '<a href="#method">Method</a><a href="https://example.com">Read</a><a href="./guide.html#details">Guide</a><a href="docs/guide.html">Nested</a><svg><circle cx="5" cy="5" r="4"></circle></svg>';
   assert.ok(assemble({ ...fixture, html }).includes(html));
+});
+test('relative links reject escaping and unsupported URL forms', () => {
+  for (const href of ['../escape.html', 'docs/../escape.html', '/root.html', '//example.com', 'javascript:alert(1)', 'foo%2f..%2fsecret', 'foo\\bar', 'foo?next=bar', '&#46;&#46;/escape.html']) {
+    assert.throws(() => assemble({ ...fixture, html: `<a href="${href}">bad</a>` }), /Unsupported resource/, href);
+  }
 });
