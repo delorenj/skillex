@@ -31,6 +31,10 @@ with tempfile.TemporaryDirectory(prefix='interactive-artifacts-') as tmp:
         assert result.returncode != 0 and 'Unsupported' in result.stderr, (fragment, result.stderr)
     assert build('<p>ok</p>', css='p{background:url(missing.png)}').returncode != 0
     assert build('<p>ok</p>', actions='prompt').returncode != 0
+    query_link = '<a href="docs/guide.html?mode=quick#details">Guide</a>'
+    result = build(query_link)
+    assert result.returncode == 0, result.stderr
+    assert query_link in (folder / 'fixture.html').read_text()
     html = '<p>Unrelated body</p><button id="local">Local</button><button id="prompt">Ask</button><output id="result"></output>'
     js = "document.querySelector('#local').addEventListener('click',()=>document.querySelector('#result').textContent='worked'); document.querySelector('#prompt').addEventListener('click',()=>window['send'+'Prompt']('hello'));"
     result = build(html, js=js)
@@ -113,12 +117,18 @@ with tempfile.TemporaryDirectory(prefix='interactive-artifacts-') as tmp:
                     popup.wait_for_load_state()
                     assert popup.url.startswith('https://en.wikipedia.org/wiki/Budget'), popup.url
                     popup.close()
-                    target.locator('a[href="./guide.html#details"]').click()
+                    target.get_by_role('link', name='Read the example guide').click()
                     target.get_by_role('heading', name='Reading the example').wait_for()
                     frame = page.frames[-1] if embedded else page.main_frame
-                    assert frame.url == base + '/guide.html#details', frame.url
+                    assert frame.url == base + '/guide.html?mode=quick&view=full#details', frame.url
                     if embedded:
                         assert frame.evaluate('self.origin') == 'null'
+                        with frame.expect_navigation():
+                            frame.evaluate('location.reload()')
+                    else:
+                        page.reload()
+                    target.get_by_role('heading', name='Reading the example').wait_for()
+                    assert frame.url == base + '/guide.html?mode=quick&view=full#details', frame.url
                     target.locator('a[href="./index.html"]').click()
                     target.locator('#total').get_by_text('$25.00').wait_for()
                     assert frame.url == base + '/index.html', frame.url

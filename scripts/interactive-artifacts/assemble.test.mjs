@@ -23,11 +23,14 @@ test('missing dependencies and action declaration identify recovery', () => {
   assert.throws(() => assemble({ ...fixture, title: ' ' }), /non-empty title and description/);
 });
 test('ordinary links and inline SVG survive', () => {
-  const html = '<a href="#method">Method</a><a href="https://example.com">Read</a><a href="./guide.html#details">Guide</a><a href="docs/guide.html">Nested</a><svg><circle cx="5" cy="5" r="4"></circle></svg>';
+  const html = '<a href="#method">Method</a><a href="https://example.com">Read</a><a href="./guide.html#details">Guide</a><a href="docs/guide.html?mode=quick&amp;view=full#details">Nested</a><svg><circle cx="5" cy="5" r="4"></circle></svg>';
   assert.ok(assemble({ ...fixture, html }).includes(html));
+  for (const href of ['guide.html?mode=quick', 'guide.html?mode=quick&view=full#details', 'guide.html?text=hello%20world#details', 'guide.html?']) {
+    assert.ok(assemble({ ...fixture, html: `<a href="${href}">Guide</a>` }).includes(href));
+  }
 });
 test('relative links reject escaping and unsupported URL forms', () => {
-  for (const href of ['../escape.html', 'docs/../escape.html', '/root.html', '//example.com', 'javascript:alert(1)', 'foo%2f..%2fsecret', 'foo\\bar', 'foo?next=bar', '&#46;&#46;/escape.html']) {
+  for (const href of ['../escape.html?mode=quick', 'docs/../escape.html', '/root.html?mode=quick', '//example.com', 'javascript:alert(1)', 'foo%2f..%2fsecret', 'foo\\bar', 'foo?mode=%zz', '&#46;&#46;/escape.html']) {
     assert.throws(() => assemble({ ...fixture, html: `<a href="${href}">bad</a>` }), /Unsupported resource/, href);
   }
 });

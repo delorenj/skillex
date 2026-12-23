@@ -10,9 +10,9 @@ function read(path, label) {
 }
 function block(text, tag) { return text.replace(new RegExp(`</${tag}`, 'gi'), `<\\/${tag}`); }
 // A forward-only path stays within the output document's bundle directory.
-// Deliberately exclude URL encoding, queries and dot segments from this dialect.
+// Deliberately exclude encoded paths and dot segments from this dialect.
 function linkAllowed(value) {
-  return /^(?:#|https?:\/\/)/i.test(value) || /^(?:\.\/)?[a-z0-9_-][a-z0-9._-]*(?:\/[a-z0-9_-][a-z0-9._-]*)*(?:#[a-z0-9_.-]+)?$/i.test(value);
+  return /^(?:#|https?:\/\/)/i.test(value) || /^(?:\.\/)?[a-z0-9_-][a-z0-9._-]*(?:\/[a-z0-9_-][a-z0-9._-]*)*(?:\?(?:[a-z0-9._~+=-]|%[a-f0-9]{2}|&amp;|&)*)?(?:#[a-z0-9_.-]+)?$/i.test(value);
 }
 
 // Deliberately bounded trusted-author HTML dialect. Resource-bearing elements and
