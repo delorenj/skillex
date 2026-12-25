@@ -174,7 +174,9 @@ def resolve_skillex(environ, registry_root):
     """Find a working skillex without any interactive shell setup.
 
     Order: $SKILLEX_BIN (an explicit override is never second-guessed), a skillex
-    on PATH, the mise shim, `mise which skillex`. A real binary met on a bare PATH
+    on PATH, the ~/.local/bin launcher, the mise shim, `mise which skillex`. The
+    launcher precedes mise because a mise shim renders the whole mise config first,
+    so one unreadable secret there takes every shim down with it. A real binary met on a bare PATH
     may find Node 20 first; the probe then looks for a newer Node and puts it in
     front. Returns (argv0, env, version) or raises SkillexUnavailableError.
     """
@@ -214,6 +216,14 @@ def resolve_skillex(environ, registry_root):
             return got
     else:
         tried.append("PATH: no skillex on " + env["PATH"])
+    launcher = home / ".local/bin/skillex"
+    if str(launcher) != found:
+        if os.access(launcher, os.X_OK) and not launcher.is_dir():
+            got = attempt("launcher", str(launcher))
+            if got:
+                return got
+        else:
+            tried.append(f"launcher {launcher}: not an executable file")
     shims = [
         Path(environ["MISE_DATA_DIR"]) / "shims" if environ.get("MISE_DATA_DIR") else None,
         Path(environ["XDG_DATA_HOME"]) / "mise/shims" if environ.get("XDG_DATA_HOME") else None,

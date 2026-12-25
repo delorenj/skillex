@@ -596,6 +596,18 @@ def test_skillex_is_found_through_the_mise_shim_on_a_bare_path(tmp_path):
     assert env["PJ_SKILLS_REGISTRY_ROOT"] == str(tmp_path) and env["PATH"] == bare
 
 
+def test_the_local_launcher_is_used_before_a_mise_shim_that_cannot_render_its_config(tmp_path):
+    module = load()
+    home, bare = tmp_path / "home", str(tmp_path / "bare")
+    launcher = script(home / ".local/bin/skillex", 'echo "0.6.0"')
+    called = tmp_path / "shim-called"
+    script(
+        home / ".local/share/mise/shims/skillex", f'touch {called}; echo "no secret" >&2; exit 1'
+    )
+    argv0, _, version = module.resolve_skillex({"HOME": str(home), "PATH": bare}, tmp_path)
+    assert (argv0, version) == (str(launcher), "0.6.0") and not called.exists()
+
+
 def test_an_old_skillex_on_the_path_is_skipped_for_the_one_mise_names(tmp_path):
     module = load()
     home = tmp_path / "home"

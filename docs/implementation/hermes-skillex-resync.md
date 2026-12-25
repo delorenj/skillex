@@ -99,7 +99,9 @@ Skillex's own strict sync, which refuses foreign content by itself, and it never
 restarts a gateway. A failing desk does not stop the next one.
 
 `skillex` is found without a shell: `$SKILLEX_BIN`, a `skillex` on `PATH`, the
-mise shim, then `mise which skillex`; a real binary that meets Node 20 gets a
+`~/.local/bin/skillex` launcher, the mise shim, then `mise which skillex` (the
+launcher comes first because a mise shim renders the whole mise config, so one
+secret it cannot read breaks every shim); a real binary that meets Node 20 gets a
 Node 24 directory put in front, and anything older than 0.1.3 is refused. The
 child gets an allowlisted environment (no credentials). Proven under
 `env -i HOME=$HOME PATH=/usr/bin:/bin`.
@@ -171,7 +173,7 @@ python3 ~/code/skillex/scripts/hermes-skillex-cutover.py --profile NAME --projec
 ```
 
 The cutover finds `skillex` exactly as the resync does (`$SKILLEX_BIN`, PATH,
-the mise shim, `mise which`) and never runs `<registry-root>/dist/cli.js`: that
+`~/.local/bin/skillex`, the mise shim, `mise which`) and never runs `<registry-root>/dist/cli.js`: that
 build belongs to whatever branch the checkout has out, and an old one (before
 link sources) failed infra-pm's sync with `E_SKILL_MISSING all-skills/heyma`
 (SKRILL-42). A config-drift refusal ("out-of-band config drift") is inspected
@@ -219,7 +221,7 @@ the Xcode stub (it opens an install dialog without the Command Line Tools and is
 own `sys.executable` is written into the plist, so a mise or pyenv shim is not
 baked in. With none, `install` stops and says so (`brew install python`).
 
-The script finds `skillex` itself (`$SKILLEX_BIN`, PATH, the mise shim, `mise which`);
+The script finds `skillex` itself (`$SKILLEX_BIN`, PATH, `~/.local/bin/skillex`, the mise shim, `mise which`);
 the plist PATH starts with `~/.local/bin`, the mise shims and `/opt/homebrew/bin`.
 
 **A host whose PATH `skillex` is a different program** (for example a Python

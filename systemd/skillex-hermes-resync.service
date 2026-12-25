@@ -6,8 +6,8 @@
 # (a desk needs a human) shows up as a failed unit on purpose; the JSON lines in
 # ~/.local/state/skillex/hermes-resync.jsonl say which desk and why.
 #
-# Plain python3, and the script finds skillex itself (SKILLEX_BIN, PATH, the mise
-# shim, `mise which`): a user unit has no mise shims on its PATH.
+# Plain python3, and the script finds skillex itself (SKILLEX_BIN, PATH,
+# ~/.local/bin, the mise shim, `mise which`): a user unit has no mise shims on its PATH.
 [Unit]
 Description=Resync Skillex-only Hermes desks with the all-skills catalog
 Documentation=file:%h/code/skillex/docs/implementation/hermes-skillex-resync.md
