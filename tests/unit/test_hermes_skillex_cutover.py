@@ -74,19 +74,23 @@ def test_config_only_changes_skill_roots(tmp_path):
     assert delta == {"voice": {"enabled": True}}
 
 
-def test_hermes_bookkeeping_is_not_quarantined_but_archives_are(tmp_path):
+def test_hermes_bookkeeping_and_archived_skills_stay_but_an_archived_link_does_not(tmp_path):
     profile = tmp_path / "pm"
     root = profile / "skills"
     (root / ".curator_backups" / "2026-10-01").mkdir(parents=True)
     for name in (".curator_state", ".curator_suppressed", ".sync_state", ".usage.json"):
         (root / name).write_text("{}")
     (root / ".archive" / "old").mkdir(parents=True)
+    (root / ".archive" / "old" / "SKILL.md").write_text("# retired")
     (root / ".hub").mkdir()
     (root / ".hub" / "lock.json").write_text('{"version": 1, "installed": {"x": {}}}')
     real = tmp_path / "real-state"
     real.write_text("{}")
     (root / ".sync_state").unlink()
     (root / ".sync_state").symlink_to(real)
+    plan = helper().plan_root(profile, set())
+    assert sorted(plan["children"]) == [".hub", ".sync_state"]
+    (root / ".archive" / "lost").symlink_to(tmp_path)
     plan = helper().plan_root(profile, set())
     assert sorted(plan["children"]) == [".archive", ".hub", ".sync_state"]
 

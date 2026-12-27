@@ -98,8 +98,7 @@ Hermes writes bookkeeping into the skills root that is never a skill: the
 curator's `.curator_state` appeared in 15 of the 25 strict desks within two
 hours of the cutover and made strict show/sync refuse them. 0.1.3 tolerates
 `.usage.json`, `.usage.json.lock`, `.curator_state`, `.curator_suppressed`,
-`.sync_state` (regular files) and `.curator_backups/` (directory). `.archive`
-stays refused; it means content moved out of the projection. Since 0.4.1 an
+`.sync_state` (regular files) and `.curator_backups/` (directory). Since 0.4.1 an
 idle `.hub` (only `audit.log`, `taps.json`, a `lock.json` with no installs, an
 empty `quarantine/`, an `index-cache/` of plain files) and a bundled category
 stub (a directory holding exactly one regular `DESCRIPTION.md`, seeded by Hermes
@@ -115,6 +114,13 @@ other special file anywhere in the tree, or a stray top-level file, still makes
 the entry unowned. Note the curator treats Skillex links as agent-created skills and
 may archive an unused one after `curator.archive_after_days`; strict show then
 refuses with `.archive`, which is the intended alarm.
+
+Since 0.6.1 `.archive/` is tolerated while it holds only directories and regular
+files. That is where the curator retires a desk's own unused skills, on its own
+schedule, so refusing it stopped every later sync of a healthy desk (four desks
+were stuck on 2026-12-27). Hermes never discovers a skill there, so names inside
+may match a selected skill. A link in it is still refused: that is a projected
+Skillex skill the curator took away.
 
 Template step 10 on an existing desk: `profile show` exit 0 or 6 (pending
 sync) proceeds, anything else stops before mutation. A desk with a regular

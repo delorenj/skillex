@@ -193,7 +193,7 @@ it("strict preview is immutable and strict ownership persists across ordinary sy
   assert.equal((await showProfile("work", f.options)).exit, 3);
 });
 
-it("strict ownership tolerates Hermes bookkeeping but still refuses archives and hubs", async (t) => {
+it("strict ownership tolerates Hermes bookkeeping and archived agent skills but refuses hub installs", async (t) => {
   const f = fixture(t);
   ok(await syncProfile("work", { ...f.options, skillexOnly: true }));
   f.file(join(f.skills, ".curator_state"), "{}");
@@ -205,15 +205,31 @@ it("strict ownership tolerates Hermes bookkeeping but still refuses archives and
   f.file(join(f.skills, ".locks", "0f1e2d.lock"), "");
   assert.equal((await showProfile("work", f.options)).exit, 0);
   ok(await syncProfile("work", f.options));
-  for (const name of [".archive", ".hub"]) {
-    f.file(join(f.skills, name, "x", "SKILL.md"), "# moved");
+  // The curator retires unused agent-written skills here; Hermes never discovers them, so even
+  // one named like a selected skill is inert.
+  const archive = join(f.skills, ".archive");
+  f.file(join(archive, "old-fix", "SKILL.md"), "# retired");
+  f.file(join(archive, "old-fix", "references", "notes.md"), "notes");
+  f.file(join(archive, "beta", "SKILL.md"), "# retired");
+  assert.equal((await showProfile("work", f.options)).exit, 0);
+  ok(await syncProfile("work", f.options));
+  assert(existsSync(join(archive, "old-fix", "references", "notes.md")));
+  const refuses = async (path) => {
     const before = snapshot(f.root);
     const refused = await syncProfile("work", f.options);
     assert.equal(refused.exit, 3);
     assert(refused.findings.some((item) => item.code === "E_PROFILE_SKILLEX_ONLY"));
     assert.deepEqual(snapshot(f.root), before);
-    rmSync(join(f.skills, name), { recursive: true });
-  }
+    rmSync(path, { recursive: true });
+    assert.equal((await showProfile("work", f.options)).exit, 0);
+  };
+  // An archived link is a projected skill the curator took away: still an alarm.
+  symlinkSync(join(f.registry, "all-skills", "beta"), join(archive, "beta-link"));
+  await refuses(join(archive, "beta-link"));
+  symlinkSync(f.root, join(archive, "old-fix", "elsewhere"));
+  await refuses(join(archive, "old-fix", "elsewhere"));
+  f.file(join(f.skills, ".hub", "x", "SKILL.md"), "# moved");
+  await refuses(join(f.skills, ".hub"));
   f.file(join(f.skills, ".curator_backups_elsewhere"), "not a store");
   assert.equal((await showProfile("work", f.options)).exit, 3);
 });

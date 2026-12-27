@@ -84,7 +84,18 @@ def learned_skills(path):
 
     Mirrors learnedSkills in src/core/profile-policy.ts.
     """
-    if path.name.startswith(".") or not _real_dir(path):
+    if path.name.startswith("."):
+        return None
+    return plain_tree_skills(path)
+
+
+def curator_archive(path):
+    """Hermes' store of retired agent-written skills; an archived link is a lost Skillex skill."""
+    return path.name == ".archive" and plain_tree_skills(path) is not None
+
+
+def plain_tree_skills(path):
+    if not _real_dir(path):
         return None
     skills, pending, seen = [], [path], 0
     while pending:
@@ -105,7 +116,7 @@ def learned_skills(path):
 def safe_metadata(path, desired=frozenset()):
     """What strict policy keeps in place: mirrors assertStrictProfile in profile-policy.ts.
 
-    Hermes bookkeeping, bundled category stubs, an idle hub, and skills the desk's own agent
+    Hermes bookkeeping, bundled category stubs, an idle hub, the curator's archive, and skills the desk's own agent
     wrote, unless one shares its name with a skill Skillex projects (`desired`).
     """
     if path.is_symlink():
@@ -114,7 +125,9 @@ def safe_metadata(path, desired=frozenset()):
         return path.is_file()
     if path.name in SAFE_METADATA_DIRS and path.is_dir():
         return True
-    if idle_hub(path) or (path.name not in desired and category_stub(path)):
+    if idle_hub(path) or curator_archive(path):
+        return True
+    if path.name not in desired and category_stub(path):
         return True
     learned = learned_skills(path)
     return learned is not None and not desired.intersection([path.name, *learned])

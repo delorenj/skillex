@@ -219,7 +219,7 @@ node dist/cli.js profile sync tolt-pm --project ~/code/tolt \
   --skillex-only --dry-run --json
 ```
 
-Do **not** apply a preview with unowned `.hub`, `.archive`, copied project BMADs,
+Do **not** apply a preview with an unowned `.hub`, a link in `.archive`, copied project BMADs,
 foreign global `.system`/synced skills, nonempty `external_dirs` or `create_dir`,
 missing strict markers, or divergent canonical names. The strict receipt is
 not an adoption ticket. Have the relevant content/config owner decide how to

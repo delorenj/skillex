@@ -15,8 +15,8 @@ import { ExitCode } from "./result.js";
 // org sync manifest, the bundled-skill sync manifest, the skill-mutation audit ledger,
 // the curator's pre-run tarball store, and the skill manager's per-skill lock files
 // (tools/skill_manager_tool.py).
-// Agent-written skills are tolerated separately (learnedSkills below).
-// .archive stays refused: curator archival moved content out. .hub is tolerated only while it
+// Agent-written skills are tolerated separately (learnedSkills below), and so is .archive, where
+// the curator moves the ones a desk stopped using (curatorArchive below). .hub is tolerated only while it
 // records no install (hermes_cli/skills_hub.py: an empty lock, an empty quarantine, browse
 // caches); any installed or quarantined payload is still refused.
 const metadataFiles = new Set([
@@ -81,7 +81,10 @@ export async function hermesMetadata(item: ProfileLocalEntry): Promise<boolean> 
   if (item.kind === "file") return metadataFiles.has(item.name);
   if (item.kind === "directory")
     return (
-      metadataDirectories.has(item.name) || (await idleHub(item)) || (await categoryStub(item))
+      metadataDirectories.has(item.name) ||
+      (await idleHub(item)) ||
+      (await curatorArchive(item)) ||
+      (await categoryStub(item))
     );
   return false;
 }
@@ -261,8 +264,24 @@ export async function admitPersonalSource(
  */
 async function learnedSkills(item: ProfileLocalEntry): Promise<string[] | null> {
   if (item.kind !== "directory" || item.name.startsWith(".")) return null;
+  return plainTreeSkills(item.path);
+}
+
+/**
+ * The curator's store of retired agent-written skills. Hermes never discovers a skill in it
+ * (agent/skill_utils.py EXCLUDED_SKILL_DIRS), so names inside cannot shadow a selected skill. A
+ * link in it is still refused: the curator renames what it archives, so an archived link is a
+ * projected Skillex skill the desk lost.
+ */
+async function curatorArchive(item: ProfileLocalEntry): Promise<boolean> {
+  if (item.kind !== "directory" || item.name !== ".archive") return false;
+  return (await plainTreeSkills(item.path)) !== null;
+}
+
+/** Skill directory names in a tree of only real directories and regular files, else null. */
+async function plainTreeSkills(root: string): Promise<string[] | null> {
   const skills: string[] = [];
-  const pending = [item.path];
+  const pending = [root];
   let seen = 0;
   while (pending.length) {
     const directory = pending.pop() as string;
@@ -320,7 +339,7 @@ async function privateCreateDir(
  * Strict (Skillex-only) policy: Skillex owns every link it projects. Hermes bookkeeping and the
  * skills a desk's own agent wrote may sit beside those links (operator decision 2026-11-06,
  * SKRILL-35); a learned skill named like a selected one, a foreign link, a stray file, an
- * archive or a hub install is still refused. `desired` names the skills Skillex will project.
+ * archived link or a hub install is still refused. `desired` names the skills Skillex will project.
  */
 export async function assertStrictProfile(
   profile: ProfileLocation,
