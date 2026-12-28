@@ -7,3 +7,27 @@ location: Skillex set resolution and project sync
 severity: high
 reason: In a fresh-checkout simulation with the set's .gitignore member declaration present, the generated delodocs link absent, and the explicit source checkout supplied, native skillex set show and project sync dry-run both succeeded but omitted the hub without planning its regeneration. DeLoDocs uses explicit project skills instead; repair and regression coverage belong to Skillex separately.
 status: open
+
+### DW-2: Reconcile DeLoDocs project-local skill ownership
+
+origin: DeLoDocs knowledge workspace activation, 2026-12-28
+location: DeLoDocs project activation receipt and .agents/skills
+severity: medium
+reason: Global delodocs and obsidian-cli selection converges and both native clients resolve them, but project-only sync preview refuses E_ACTIVATION_CONFLICT at DeLoDocs/.agents/skills/bmad-advanced-elicitation. Preserve the foreign object; compare lstat identities with the activation receipt and use a supported scoped ownership migration before claiming project-root sync. No foreign content was removed or permission changed.
+status: open
+
+### DW-3: Preserve gateway CLI exit status after successful terminal probes
+
+origin: Hermes DeLoDocs native-client probe, 2026-12-28
+location: Hermes gateway-backed CLI result status
+severity: low
+reason: The read-only delodocs-pm run local-6d00f6ff9bd211bd6a8033d2574d54ff4ee5e033504160b950a4a0ab4cc0e4ca loaded both native skills, verified runtime ownership, and executed companion CLI version and vault-path commands with terminal exit 0 and exact expected output, but emitted overall result exit_code 1. Reproduce the wrapper status fold through its owner; do not infer command failure or success solely from the outer status. No gateway or permission changes were made.
+status: open
+
+### DW-4: Correct platform validator's git-hooks repository locator
+
+origin: DeLoDocs platform boundary validation, 2026-12-28
+location: 33god-platform/components/git-hooks.yaml repo path
+severity: low
+reason: Existing shared-checkout platform.py validate fails because its git-hooks component resolves to /home/delorenj/code/.config/git/hooks, which does not exist. The knowledge workspace change does not alter that record; correct the component's owner locator separately. Changed hub lint and JSON syntax checks pass, but platform-wide validation is not claimed.
+status: open
