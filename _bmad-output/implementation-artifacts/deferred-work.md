@@ -14,14 +14,14 @@ origin: DeLoDocs knowledge workspace activation, 2026-12-28
 location: DeLoDocs project activation receipt and .agents/skills
 severity: medium
 reason: Global delodocs and obsidian-cli selection converges and both native clients resolve them, but project-only sync preview refuses E_ACTIVATION_CONFLICT at DeLoDocs/.agents/skills/bmad-advanced-elicitation. Preserve the foreign object; compare lstat identities with the activation receipt and use a supported scoped ownership migration before claiming project-root sync. No foreign content was removed or permission changed.
-status: open
+status: done 2026-12-29
 
 ### DW-3: Preserve gateway CLI exit status after successful terminal probes
 
 origin: Hermes DeLoDocs native-client probe, 2026-12-28
 location: Hermes gateway-backed CLI result status
 severity: low
-reason: The read-only delodocs-pm run local-6d00f6ff9bd211bd6a8033d2574d54ff4ee5e033504160b950a4a0ab4cc0e4ca loaded both native skills, verified runtime ownership, and executed companion CLI version and vault-path commands with terminal exit 0 and exact expected output, but emitted overall result exit_code 1. Reproduce the wrapper status fold through its owner; do not infer command failure or success solely from the outer status. No gateway or permission changes were made.
+reason: The read-only delodocs-pm run local-6d00f6ff9bd211bd6a8033d2574d54ff4ee5e033504160b950a4a0ab4cc0e4ca loaded both native skills, verified runtime ownership, and executed companion CLI version and vault-path commands with terminal exit 0 and exact expected output, but emitted overall result exit_code 1. Reproduce the wrapper status fold through its owner; do not infer command failure or success solely from the outer status. No gateway or permission changes were made. Diagnosis 2026-12-29 (likely, not proven): the run's transcript shows it reached the maximum tool-call iterations and got a forced summary, which hermes_cli/turn_exit.py returns as 1 because the turn is marked incomplete. Reproduce with a larger iteration budget before changing exit semantics.
 status: open
 
 ### DW-4: Correct platform validator's git-hooks repository locator
