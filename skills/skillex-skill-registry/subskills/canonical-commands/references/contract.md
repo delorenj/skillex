@@ -28,7 +28,9 @@ Native Markdown, TOML, explicit wrapper skills, plugin copies, install receipts 
 
 - **Procedure (default):** exact non-hub skill/procedure reference. A hub-owned procedure carries its explicit parent chain; a wild catalog-owned skill starts at itself without a hub requirement. A hub alone is a router, not an executable action. A leaf can be `SUBSKILL.md` or an established procedural reference; do not rename existing procedures just to satisfy the model.
 - **Component view (bounded exception):** an owning component's established read-only CLI view, with its documented arguments/output. Existing `/identity` is the precedent. Native adapters must not recreate the view.
-- **Delegation (bounded exception):** a registered recipient and an established handoff contract. Version 1 references the contract and requires an agent binding; the renderer never auto-dispatches. Follow the established handoff and its authorization, not an invented dispatch command. Do not retarget the current agent's identity or expand recipient permissions.
+- **Delegation (bounded exception):** a registered recipient and an established handoff contract. Version 1 requires an agent binding; the renderer never auto-dispatches. Follow the established handoff and its authorization, not an invented dispatch command. Do not retarget the current agent's identity or expand recipient permissions.
+
+For either kind, inspect the current platform validator and README for the required typed contract, rather than substituting arbitrary documentation or duplicating its schema here.
 
 A command can span many skills but still has one primary orchestration procedure and one accountable maintainer. A request for two independent actions may warrant two commands rather than a new orchestration skill. A named agent or registered repo alone is insufficient executable behavior.
 
@@ -44,7 +46,7 @@ This is conceptual metadata, **not a published JSON Schema**. Use the platform R
 - Optional fixed project, agent and domain bindings. Domain requires both project and agent and the PJangler domain relationship contract. A mismatch must not silently replace an explicit binding with cwd or a different agent. Revalidate logical IDs at invocation; install-time existence is not permanent runtime truth.
 - Intended frameworks and required capabilities. A native name/path is adapter output, not the command's semantic identity.
 
-The validator resolves skill or source roots, checks contained files and the first skill's identity, and requires explicit predecessor links or cross-source path references. Independently confirm the actual ownership/route relationship: generic mentions and directory nesting are not proof of semantic parentage. A source-qualified first `SKILL.md` can route through the owning checkout when catalog content has drifted; this does not sync or activate the catalog. Missing or unresolved ownership remains a handoff, not an automated validation claim.
+Check the current validator and README for root resolution, contained paths, skill identity, explicit predecessor links and wild-skill classification. Independently confirm the actual ownership/route relationship: generic mentions and directory nesting are not proof of semantic parentage. A source-qualified first `SKILL.md` can route through the owning checkout when catalog content has drifted; this does not sync or activate the catalog. Missing or unresolved ownership remains a handoff, not an automated validation claim.
 
 ## Worked mappings
 
