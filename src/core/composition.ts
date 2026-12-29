@@ -7,7 +7,7 @@ import { assertReferenceOnly, inspectPath, requireDirectory } from "./filesystem
 import { isSkillName, isVersionComponent } from "./manifest.js";
 import { ownedSkill, ownedSource } from "./owned-sources.js";
 import { type RegistryRef, registryRoot } from "./registry-context.js";
-import { ExitCode } from "./result.js";
+import { type Diagnostic, ExitCode } from "./result.js";
 import type { PackSelection, ResolvedPack } from "./selection.js";
 
 export interface CanonicalOptions {
@@ -68,6 +68,27 @@ export async function ownedSetDeclarations(setPath: string): Promise<Set<string>
     if (name) names.add(name);
   }
   return names;
+}
+
+/**
+ * One warning per declared member that `names`, the set's linked members, lacks on this machine.
+ * A warning and not a refusal: a machine without the owning checkout must still sync the rest.
+ */
+export async function unlinkedMemberFindings(
+  set: string,
+  path: string,
+  names: readonly string[],
+): Promise<Diagnostic[]> {
+  return [...(await ownedSetDeclarations(path))]
+    .filter((declared) => !names.includes(declared))
+    .map((declared) => ({
+      code: "W_SET_OWNED_MEMBER_UNLINKED",
+      severity: "warning",
+      message: `Set ${set} declares repo-owned member ${declared}, but it has no link on this machine.`,
+      name: declared,
+      path: join(path, declared),
+      fix: `Clone and map its checkout, then run skillex set add ${set} ${declared} to generate the link.`,
+    }));
 }
 
 /**

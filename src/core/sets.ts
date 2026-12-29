@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { setMembers, setMemberTarget } from "./composition.js";
+import { setMembers, setMemberTarget, unlinkedMemberFindings } from "./composition.js";
 import {
   collectedError,
   compositionError,
@@ -101,7 +101,13 @@ export async function showSet(
   try {
     validateName(name);
     const registry = await discoverRegistry(options);
-    return makeResult(command, { registry, set: await readSet(registry.root, name) });
+    const set = await readSet(registry.root, name);
+    const findings = await unlinkedMemberFindings(
+      name,
+      set.path,
+      set.skills.map((skill) => skill.name),
+    );
+    return makeResult(command, { registry, set }, { findings });
   } catch (error) {
     return compositionError(command, error);
   }

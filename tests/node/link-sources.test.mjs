@@ -19,11 +19,13 @@ import {
   addSetSkills,
   createPack,
   createSet,
+  derivedSetName,
   doctor,
   explainSkill,
   inspectVendorStatus,
   listSkills,
   listVendorSources,
+  materializeDerivedSet,
   removeSetSkills,
   showSet,
   showSkill,
@@ -614,6 +616,46 @@ it("refuses an undeclared link into an owning checkout", async (t) => {
   ok(await createSet("daily", f.options));
   symlinkSync(relative(set, owned.hub), join(set, "heyma"));
   failure(await showSet("daily", f.options), "E_OWNED_MEMBER_UNDECLARED", 3);
+});
+
+it("set show and sync warn about a declared member with no link instead of dropping it", async (t) => {
+  const { f, set } = linkFixture(t);
+  ok(await createSet("daily", f.options));
+  ok(await addSetSkills("daily", ["wild", "heyma"], f.options));
+  unlinkSync(join(set, "heyma"));
+  const warned = (result) => {
+    ok(result);
+    return result.findings.filter((item) => item.code === "W_SET_OWNED_MEMBER_UNLINKED");
+  };
+  assert.deepEqual(
+    warned(await showSet("daily", f.options)).map((item) => item.name),
+    ["heyma"],
+  );
+  f.manifest(f.project, { inherit_global: false, set: "daily" });
+  f.manifest(f.home, { set: "daily" });
+  for (const scope of ["project", "global"])
+    assert.equal(warned(await sync({ ...f.options, scope, dryRun: true })).length, 1, scope);
+  // A directory squatting on the declared name is not the member either.
+  mkdirSync(join(set, "heyma"));
+  assert.equal(warned(await showSet("daily", f.options)).length, 1);
+  rmSync(join(set, "heyma"), { recursive: true });
+  ok(await addSetSkills("daily", ["heyma"], f.options));
+  assert.deepEqual(warned(await showSet("daily", f.options)), []);
+});
+
+it("sync warns when a derived set's base has an unlinked declared member", async (t) => {
+  const { f, set } = linkFixture(t);
+  ok(await createSet("daily", f.options));
+  ok(await addSetSkills("daily", ["heyma"], f.options));
+  unlinkSync(join(set, "heyma"));
+  const owner = { scope: "project", root: f.project };
+  const inputs = { base: "daily", packs: [], skills: ["wild"], removed: [] };
+  ok(await materializeDerivedSet({ ...f.options, owner, inputs }));
+  f.manifest(f.project, { set: derivedSetName("daily", f.project), skills: ["wild"] });
+  const result = await sync({ ...f.options, scope: "project", dryRun: true });
+  ok(result);
+  const [warning] = result.findings.filter((item) => item.code === "W_SET_OWNED_MEMBER_UNLINKED");
+  assert.match(warning.fix, /skillex set add daily heyma/);
 });
 
 it("a declared member unlinked on this machine keeps its declaration and is regenerated", async (t) => {

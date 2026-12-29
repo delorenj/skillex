@@ -1,5 +1,12 @@
+import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { canonicalSkill, packInventory, setMembers, setMemberTarget } from "./composition.js";
+import {
+  canonicalSkill,
+  packInventory,
+  setMembers,
+  setMemberTarget,
+  unlinkedMemberFindings,
+} from "./composition.js";
 import { verifyDerivedMembers } from "./derivation.js";
 import { discoverRegistry, discoverScopes } from "./discovery.js";
 import { fail, SkillexError } from "./error.js";
@@ -66,6 +73,27 @@ function contribute(
   bindings.set(name, { name, path, origins: [...(existing?.origins ?? []), ...origins] });
 }
 
+/** A derived set copies its base's links, so a hub missing from any base is missing here too. */
+async function unlinkedInChain(
+  registry: string,
+  selected: { readonly path: string; readonly names: readonly string[] },
+  scope: ScopeLocation["scope"],
+): Promise<Diagnostic[]> {
+  const found: Diagnostic[] = [];
+  const seen = new Set<string>();
+  let current = selected;
+  while (!seen.has(current.path)) {
+    seen.add(current.path);
+    found.push(
+      ...(await unlinkedMemberFindings(basename(current.path), current.path, current.names)),
+    );
+    const base = (await readSetOrigin(current.path))?.derived?.base;
+    if (!base) break;
+    current = await setMembers(registry, base);
+  }
+  return found.map((finding) => ({ ...finding, scope }));
+}
+
 async function resolveScope(
   location: ScopeLocation,
   manifest: SkillsManifest,
@@ -108,6 +136,7 @@ async function resolveScope(
         const inventory = await setMembers(registry.root, selectedSet);
         set = { name: selectedSet, path: inventory.path };
         const derived = (await readSetOrigin(inventory.path))?.derived;
+        findings.push(...(await unlinkedInChain(registry.root, inventory, location.scope)));
         const owned =
           derived !== undefined &&
           derived.owner.scope === location.scope &&

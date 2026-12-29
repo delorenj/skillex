@@ -87,8 +87,9 @@ link as committable content. Every set read verifies that an owned member's
 link is declared (`E_OWNED_MEMBER_UNDECLARED` otherwise) and resolves to the
 owner's exact hub. A declared member with no link on this machine (its checkout
 is absent, or the link was never generated after a clone) keeps its
-declaration through unrelated set edits; `doctor --sources-only` reports
-`W_SET_OWNED_MEMBER_UNLINKED`, and re-running `skillex set add <set> <hub>`
+declaration through unrelated set edits; `set show`, `sync` (including
+`--dry-run`, and for a missing member of a derived set's base) and
+`doctor --sources-only` warn `W_SET_OWNED_MEMBER_UNLINKED`, and re-running `skillex set add <set> <hub>`
 generates the link. `skillex set remove` drops both. Derived sets follow the
 same rule.
 

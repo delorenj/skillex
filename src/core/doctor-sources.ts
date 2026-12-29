@@ -7,6 +7,7 @@ import {
   packInventory,
   setMembers,
   setMemberTarget,
+  unlinkedMemberFindings,
 } from "./composition.js";
 import { isWithin } from "./content.js";
 import type { DoctorSourceInspection } from "./doctor-types.js";
@@ -435,18 +436,9 @@ export async function inspectDoctorSources(registry: RegistrySelection): Promise
             .map((item) => item.name);
         for (const member of names)
           await attempt(join(path, member), () => setMemberTarget(registry.root, path, member));
-        for (const declared of await ownedSetDeclarations(path)) {
-          if (names.includes(declared)) continue;
-          findings.push({
-            code: "W_SET_OWNED_MEMBER_UNLINKED",
-            severity: "warning",
-            message: `Set ${name} declares repo-owned member ${declared}, but it has no link on this machine.`,
-            name: declared,
-            path: join(path, declared),
-            fix: `Clone and map its checkout, then run skillex set add ${name} ${declared} to generate the link.`,
-          });
-          exits.push(ExitCode.PARTIAL);
-        }
+        const unlinked = await unlinkedMemberFindings(name, path, names);
+        findings.push(...unlinked);
+        if (unlinked.length) exits.push(ExitCode.PARTIAL);
       }
     });
   }
