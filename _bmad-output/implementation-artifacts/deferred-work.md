@@ -31,3 +31,11 @@ location: 33god-platform/components/git-hooks.yaml repo path
 severity: low
 reason: Existing shared-checkout platform.py validate fails because its git-hooks component resolves to /home/delorenj/code/.config/git/hooks, which does not exist. The knowledge workspace change does not alter that record; correct the component's owner locator separately. Changed hub lint and JSON syntax checks pass, but platform-wide validation is not claimed.
 status: open
+
+### DW-5: Reconcile Skillex source and vendored hub before activating command authoring
+
+origin: Canonical command authoring workflow, 2026-12-28
+location: skills/skillex-skill-registry source versus all-skills/skillex-skill-registry vendor provenance and source-refresh lock state
+severity: medium
+reason: The new canonical-commands procedure is maintained in the Skillex source hub. Supported vendor sync preview refuses E_VENDOR_LOCAL_EDITS because the installed vendor bytes differ from the recorded digest, including committed ownership and preservation guidance absent from current upstream. No content was discarded or manually copied over that refusal. Reconcile those contributions at their owning source, refresh provenance using supported tooling, and verify canonical discovery. Source refresh preview also refused E_LOCK_STATE on a malformed ticket; preserve unrelated lock state and repair through its owner rather than deleting it. Native hub tool output also differs from source/vendored route content in the accomplishments authoring exercise; check actual discovery after reconciliation. Source landing is not global activation or native command installation.
+status: open

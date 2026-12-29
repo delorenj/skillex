@@ -1,11 +1,12 @@
 ---
 name: skillex-skill-registry
-description: Operate the Skillex catalog, reference-only sets and packs, skill manifests, and activation roots. Use for importing, selecting, syncing, or diagnosing installed skills. Content review belongs to skill-maintenance; hook dialect generation belongs to agent-config-fanout.
+description: Operate the Skillex catalog, sets, packs, activation roots, and canonical command authoring. Use for importing, selecting, syncing, diagnosing skills, or creating a slash command for a nested procedure with optional project or agent bindings. Content review belongs to skill-maintenance; native command adapters to the platform; hook dialect generation to agent-config-fanout.
 ---
 
 # Skillex registry
 
 For portable interactive reports and small tools, read [interactive artifact authoring](subskills/interactive-artifacts/SUBSKILL.md).
+For creating, updating, or inspecting a canonical slash command around a lazy-loaded procedure, including project or named-agent bindings, read [canonical command authoring](subskills/canonical-commands/SUBSKILL.md). The authoring contract lives here; native adapter plumbing stays with the platform.
 
 - `github.com/delorenj/skills` is the canonical source for Skillex skills.
 - The skills are tracked as submodule `all-skills` inside the Skillex repository.
