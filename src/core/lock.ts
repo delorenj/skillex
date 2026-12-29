@@ -290,11 +290,13 @@ async function claims(
     owned(claimPath, stat, true);
     const claim: Claim = { ...identity, path: claimPath, identity: stat };
     if (!(await claimFiles(claim))) continue;
-    const number = await readTicket(claim, resource);
+    // Checked before the ticket is parsed: power loss can leave a dead owner's
+    // published ticket empty, and only the claim name is needed to reap it.
     if (ownerGone(claim, localHostHashes)) {
       await removeClaim(claim);
       continue;
     }
+    const number = await readTicket(claim, resource);
     // Disappearance means that participant returned to its noncritical section.
     if (!(await sameDirectory(claim.path, claim.identity))) continue;
     result.push({ ...claim, ...(number === undefined ? {} : { number }) });

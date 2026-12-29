@@ -363,6 +363,19 @@ test("a dead chooser's incomplete unpublished ticket can be recovered", async (t
   assert.deepEqual(await readdir(lockDirectory(f, "dead-chooser")), []);
 });
 
+test("a dead owner's published ticket left empty by power loss is reaped", async (t) => {
+  const f = await fixture(t);
+  const owner = await child(f, { mode: "hold", resource: "dead-empty" });
+  await owner.wait("entered");
+  const path = await ownerClaim(f, "dead-empty");
+  owner.process.kill("SIGKILL");
+  await owner.process.exited;
+  await writeFile(join(path, "ticket.json"), "");
+  const next = await child(f, { resource: "dead-empty", options: { timeoutMs: 0 } });
+  await next.wait("done");
+  assert.deepEqual(await readdir(lockDirectory(f, "dead-empty")), []);
+});
+
 test("explicit state home outranks XDG and normal defaults stay outside the repository", async (t) => {
   const f = await fixture(t);
   const unused = join(f.root, "unused-env");
