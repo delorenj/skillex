@@ -27,7 +27,7 @@ A command need not be owned by a single *skill*. Existing component views can bi
 
 ## Author or update the single record
 
-Read an existing definition before changing it; keep its stable ID and expose conflicting instructions. The record itself and its Git history are working state; no separate mutable registry or per-client prompt is authoritative.
+Read an existing definition before changing it; keep its stable ID and expose conflicting instructions. For a rename, declare retired names only when the actual platform validator and installed interface support the same-ID lifecycle; inspect its preview and receipt-owned retirement behavior rather than manually deleting old projections. A renamed source record is not proof that native commands have been retired or installed. The record itself and its Git history are working state; no separate mutable registry or per-client prompt is authoritative.
 
 The shared registry home is the private agents repository's `commands/definitions/`, exposed locally at `~/.agents/commands/definitions/`. One authored record per stable command ID; names and aliases are invocation labels. Store references to procedures and bindings, not copies of their bodies. For the concrete version 1 record, consult the platform README and executable validator as the single schema authority; this skill does not maintain a duplicate schema. Check the installed capability first.
 
