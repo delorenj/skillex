@@ -1,6 +1,6 @@
 # Canonical command contract
 
-This is the authoring model for skill-backed agent commands. The generalized registry schema and installer remain proposed until the platform implementation lands; do not infer an installed API from these examples. Existing command files and `/identity` adapters retain their current owners. The workflow adds no second scheduler, execution service, or identity registry.
+This is the authoring model for skill-backed agent commands. The platform source implements a version 1 validator and renderer; independent review, delivery and installation are separate from source implementation. Check the resolved platform `33god-platform/agent-cli/README.md` and installed help for actual capability. Its executable validator is the single schema authority; the checklist here is not a second schema. Existing command files and `/identity` adapters retain their current owners. The workflow adds no second scheduler, execution service, or identity registry.
 
 ## Why a separate entrypoint
 
@@ -10,7 +10,7 @@ A hub is the non-overlapping ownership/routing surface of a repository, domain, 
 
 | Relationship | Question it answers | Rule |
 |---|---|---|
-| Maintainer | Who changes this command when its intent is wrong? | One accountable home, normally the primary procedure's owner. For cross-functional orchestration name the owning registered project/domain and its procedure. An agent may be a named steward, not the only durable owner. |
+| Maintainer | Who changes this command when its intent is wrong? | One accountable home, normally the primary procedure's owner. Version 1 records its registered PJangler project ID, including for a domain owner. An agent may be a named steward, not the only durable owner. |
 | Implementation | What actually performs the request? | One primary typed handler. A procedure may call several skills, each retaining its own owner. |
 | Binding | Where does it run or who receives it? | Optional registered project/repo context and/or named agent recipient; not a transfer of ownership or authority. |
 
@@ -28,23 +28,23 @@ Native Markdown, TOML, explicit wrapper skills, plugin copies, install receipts 
 
 - **Procedure (default):** exact non-hub skill/procedure reference. A hub-owned procedure carries its explicit parent chain; a wild catalog-owned skill starts at itself without a hub requirement. A hub alone is a router, not an executable action. A leaf can be `SUBSKILL.md` or an established procedural reference; do not rename existing procedures just to satisfy the model.
 - **Component view (bounded exception):** an owning component's established read-only CLI view, with its documented arguments/output. Existing `/identity` is the precedent. Native adapters must not recreate the view.
-- **Delegation (bounded exception):** a registered recipient and an established handoff/dispatch contract. State whether invocation only prepares a handoff or actually dispatches. Default an unresolved request to a proposal, not an invented dispatch command. Do not retarget the current agent's identity or expand recipient permissions.
+- **Delegation (bounded exception):** a registered recipient and an established handoff contract. Version 1 references the contract and requires an agent binding; the renderer never auto-dispatches. Follow the established handoff and its authorization, not an invented dispatch command. Do not retarget the current agent's identity or expand recipient permissions.
 
 A command can span many skills but still has one primary orchestration procedure and one accountable maintainer. A request for two independent actions may warrant two commands rather than a new orchestration skill. A named agent or registered repo alone is insufficient executable behavior.
 
 ## Authoring record checklist
 
-This is conceptual metadata, **not a published JSON Schema**. Use the actual installed schema once it exists:
+This is conceptual metadata, **not a published JSON Schema**. Use the platform README's version 1 record description and the actual executable validator; check that the needed interface is installed before relying on it:
 
 - Stable command ID; display name, aliases and description.
 - Maintainer's canonical home and, if applicable, registered project/domain and named steward.
 - Handler kind and source identity; procedure reference or documented component/delegation contract.
 - For hub-owned procedure handlers, explicit outer-to-inner lineage: hub identity, optional enclosing sub-procedures, primary leaf. A wild procedure starts at its catalog skill itself. Non-procedure handlers reference their own CLI/handoff contracts, not a fabricated lineage. Identify files with declared source plus relative path, not fixed home paths. Cross-hub dependencies are not extra parents.
 - Inputs, no-argument behavior, intended effects and explicit authorization requirements.
-- Optional project and agent bindings with fixed versus caller-supplied behavior. Record what happens on a mismatch: reject or ask; never silently replace an explicit binding with cwd or a different agent. Resolve logical IDs at invocation as needed; install-time existence is not permanent runtime truth.
+- Optional fixed project, agent and domain bindings. Domain requires both project and agent and the PJangler domain relationship contract. A mismatch must not silently replace an explicit binding with cwd or a different agent. Revalidate logical IDs at invocation; install-time existence is not permanent runtime truth.
 - Intended frameworks and required capabilities. A native name/path is adapter output, not the command's semantic identity.
 
-Lineage validation checks actual owners/routes, existence, unique resolution, path containment, missing parents and cycles. Do not infer semantic parentage just from directory nesting or any generic `mentions` edge in the Skillex graph. If lineage metadata is not yet machine-readable, document the exact source route as a proposal and hand off the validator gap; do not claim automated validation.
+The validator resolves skill or source roots, checks contained files and the first skill's identity, and requires explicit predecessor links or cross-source path references. Independently confirm the actual ownership/route relationship: generic mentions and directory nesting are not proof of semantic parentage. A source-qualified first `SKILL.md` can route through the owning checkout when catalog content has drifted; this does not sync or activate the catalog. Missing or unresolved ownership remains a handoff, not an automated validation claim.
 
 ## Worked mappings
 
@@ -59,4 +59,4 @@ Do not create live commands for these examples merely because they appear here. 
 
 ## Validation and lifecycle
 
-A supported installer must preview and claim exact output files with canonical ID and content hashes. It preserves foreign siblings and directory aliases, refuses edited managed outputs, and makes a second unchanged apply a no-op. Name/definition removal can retire only unchanged owned projections under the supported lifecycle; never blanket-delete a native commands directory. Native plugin caches that copy files need supported reinstall followed by reload/fresh-session checks. Required semantics unavailable on a client yield an explicit unsupported-capability result, not a watered-down command with the same name.
+The platform implementation previews outputs, records exact file ownership and hashes, preserves foreign siblings and refuses edited managed outputs. Check installed help and preview before apply; partial apply needs receipt inspection. The current operations do not imply projection deletion or retirement on name/definition removal; never blanket-delete a native commands directory. Native plugin caches that copy files need supported reinstall followed by reload/fresh-session checks. Required semantics unavailable on a client yield an explicit unsupported-capability result, not a watered-down command with the same name.

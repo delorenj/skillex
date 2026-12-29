@@ -1,12 +1,12 @@
 # Native framework adapter map
 
-The investigation below was established on **2026-12-28**. It records known native contracts, not certification that a generalized canonical command has been installed. Reuse this map on normal authoring runs; inspect current installed help and the existing adapter, and research only a concrete mismatch. All six frameworks below are **intended targets**; generalized rendering/installation remains pending.
+The native-contract investigation below was established on **2026-12-28**. The platform source now implements projections for all six targets, pending independent review and delivery; this is not certification of installation or native invocation. Reuse this map on normal authoring runs; inspect current installed help and the existing adapter, and research only a concrete mismatch.
 
 ## Linkage from one record
 
 ```text
 private agents repo: commands/definitions/<record>.json
-    -> platform-owned native renderer (pending generalized engine)
+    -> platform-owned native renderer (source implemented; delivery pending)
     -> generated command / private wrapper in the client's own surface
     -> native load/expansion + user arguments
     -> typed handler:
@@ -26,9 +26,9 @@ Use per-file managed projections; whole-directory symlinks work only for genuine
 | **Codex 0.180.0** | Explicit-only skill inside existing `33god` plugin; `/33god:<name>` or `$33god:<name>` | Trailing context conversationally; no `$ARGUMENTS` skill substitution | Set `agents/openai.yaml` policy `allow_implicit_invocation: false`. Native install copies plugin source to cache: use supported reinstall and a new session. Deprecated `~/.codex/prompts/` exists as `/prompts:<name>`, but is not the selected design. |
 | **Kimi Code 2.1.1** | Plugin manifest `kimi.plugin.json` with `commands` pointing to Markdown; `/33god:<name>` when plugin ID is `33god` | `$ARGUMENTS`; absent placeholder appends `ARGUMENTS: ...` | Local install is copied into Kimi's managed plugin tree. Use native `/plugins install <path>` and reload/new session as supported; no arbitrary global `commands/` directory was verified. A new `33god` Kimi plugin must be installed if absent, not assumed to exist. All plugin paths must remain within its root. |
 | **Gemini CLI 0.46.0** | `~/.gemini/commands/<name>.toml`; `/<name>` | TOML `prompt` string with raw `{{args}}` outside shell blocks | `/commands reload` or fresh session. This host reported unrelated invalid `general.preferredEditor=nvim` (accepted value `neovim`); startup and command invocation were not proved. Do not silently change the setting while authoring a command. |
-| **Antigravity / Agy 1.6.4** | Private personal `~/.gemini/config/skills/<name>/SKILL.md` or supported plugin skill surface; `/<name>` | Treat trailing user input conversationally; no placeholder contract verified | Separate executable from Gemini. `/skills reload` or fresh session. Explicit-only advertisement policy was not established; names/descriptions may enter discovery. Disclose this difference, never claim Codex's implicit-invocation control works here. Do not install wrapper skills into shared `~/.agents/skills`. |
+| **Antigravity / Agy 1.6.4** | CLI-private `~/.gemini/antigravity-cli/skills/<name>/SKILL.md`; `/<name>` | Treat trailing user input conversationally; no placeholder contract verified | Separate executable from Gemini. The actual `~/.gemini/config/skills` aliases shared skills on this host; do not install wrappers there or in `~/.agents/skills`. `/skills reload` or fresh session. Explicit-only advertisement policy was not established; names/descriptions may enter discovery. Do not claim Codex's implicit-invocation control works here. |
 
-The ordinary Markdown and TOML paths are native discovery contracts, **not a claim that the future installer has permission to overwrite their current contents**. Each target needs collision checks and preserved ownership. Respect `XDG_CONFIG_HOME`, client-specific home overrides and resolved actual paths when supported; do not treat the displayed defaults as a portable fixed-path API.
+The ordinary Markdown and TOML paths are native discovery contracts, **not permission for the installer to overwrite their current contents**. Each target needs collision checks and preserved ownership. Respect `XDG_CONFIG_HOME`, client-specific home overrides and resolved actual paths when supported; do not treat the displayed defaults as a portable fixed-path API.
 
 ## Evidence to retain
 
