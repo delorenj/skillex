@@ -8,8 +8,8 @@ description: Operate the Skillex catalog, sets, packs, activation roots, and can
 For portable interactive reports and small tools, read [interactive artifact authoring](subskills/interactive-artifacts/SUBSKILL.md).
 For creating, updating, or inspecting a canonical slash command around a lazy-loaded procedure, including project or named-agent bindings, read [canonical command authoring](subskills/canonical-commands/SUBSKILL.md). The authoring contract lives here; native adapter plumbing stays with the platform.
 
-- `github.com/delorenj/skills` is the canonical source for Skillex skills.
-- The skills are tracked as submodule `all-skills` inside the Skillex repository.
+- Repo-owned hub skills live in their owning repositories; `all-skills` is the
+  catalog for wild and vendored third-party definitions. Resolve ownership before editing.
 
 ## Generated CLI commands
 
@@ -114,10 +114,10 @@ payloads and unrelated discovery roots, not the approved global selection.
 **Sets select the root; packs add skills to it.** These operations are not synonyms
 and are not determined by global versus project scope.
 
-The writable definition catalog is `~/code/skillex/all-skills/<name>/`; do not
-confuse definition ownership with the canonical skill root. Sets and packs
-reference these definitions, never copied payloads. Host-owned `.system` skills
-remain installer-owned.
+The writable catalog for wild and vendored definitions is `~/code/skillex/all-skills/<name>/`;
+repo-owned hubs are maintained in their owning repositories. Do not confuse definition
+ownership with the canonical skill root. Sets and packs reference definitions, never copied
+payloads. Host-owned `.system` skills remain installer-owned.
 
 Older installed CLI behavior and recalled claims that packs are exclusive or
 replace roots are drift, not product authority. Preview before sync; stop if a
@@ -163,7 +163,13 @@ untouched: never hand-edit it, quarantine through `scripts/hermes-skillex-cutove
 
 - `skillex import URL` copies the selected skill subtree into `all-skills/` with
   provenance: no fork, no gitlink, no activation. GitHub `tree/<ref>/<path>` URLs
-  identify one skill, not the entire repository.
+  identify one skill, not the entire repository. For a reproducible GitHub tree
+  import, preview a named branch or tag with `skillex import
+  https://github.com/<owner>/<repo>/tree/<ref>/<path> --ref <ref> --dry-run --json`,
+  check the resolved `data.source.commit` against the reviewed revision, then import
+  and verify the actual receipt and `.source.yaml` still name that commit. Stop if
+  they differ: a branch may move between preview and import. Retain the source
+  license and provenance; successful import alone does not prove activation.
 - `skillex add URL` imports only if absent, then activates in the current project
   (or `-p PATH`); outside a project it selects global (or explicit `-g`). A repo
   without a manifest is still a project, not permission to change global skills.
@@ -172,9 +178,40 @@ untouched: never hand-edit it, quarantine through `scripts/hermes-skillex-cutove
 - Repeated adds must converge without duplicate links. Partial import/activation
   failures report what succeeded; never claim rollback of an imported definition.
 
+## Deliver a generated skill when the shared checkout is dirty
+
+1. Inspect the candidate's base, owned paths and the shared catalog's Git status;
+   record hashes of overlapping dirty files. Preserve foreign edits and resolve
+   their ownership before reconciling: a historical patch receipt identifies a
+   contributor, not necessarily the current file owner or even its resolved path.
+2. Verify in an isolated worktree: compare the source CLI's `--usage-spec`
+   byte-for-byte with the candidate `usage.kdl`, preview `skillex skill commands
+   --path <candidate-skill> --dry-run --json`, and run focused source tests against
+   that explicit candidate. Require the preview to report both `changed:false` and
+   `skipped:false`: a skipped generator proves no parity. Neither candidate check
+   proves the installed canonical skill matches.
+3. Before landing a source-only change, resolve actual global and profile discovery
+   links and the executable's launcher to their source checkouts: a shared-checkout
+   edit may immediately expose skill or CLI bytes without any sync. Inspect current
+   source-refresh declarations and hook index, HEAD watchers, registered schedules,
+   and applicable CI publication paths; use `skillex source refresh --dry-run
+   --no-fetch --json` as a read-only preview. A failed or skipped refresh, dirty
+   checkout, or prior registry snapshot is not an activation guard. If propagation
+   conflicts with the authorized boundary, preserve the candidates and coordinate
+   a supported containment and landing sequence with the owners; do not change a
+   guard, service, or schedule without separate authority.
+4. After ownership and the activation boundary are resolved, independently review
+   any reconciled delta and land from a fresh remote baseline, then pin the parent
+   to the verified remote catalog commit—not a diverged shared checkout HEAD that
+   may contain unrelated work. Read back canonical content and run the owning
+   source's final gates before reporting delivery; remote landing, discovery, and
+   runtime activation are distinct proofs. Until then, retain the candidate and
+   hand back the blocker.
+
 ## PM authoring and activation
 
-- Create/edit the canonical `all-skills/<name>/SKILL.md`, not `$HERMES_HOME/skills`.
+- Edit the owning repository's hub for repo-owned skills, or canonical `all-skills/<name>/`
+  for wild/vendored skills, not `$HERMES_HOME/skills`. Confirm ownership before editing.
 - Use `skillex vendor sync` for declared upstream sources or `skillex skill import`
   for an accepted import; inspect the installed command's help for arguments.
 - Change a `.agents/skills.json` selection or `skillex set add <set> <names...>` /
@@ -184,9 +221,8 @@ untouched: never hand-edit it, quarantine through `scripts/hermes-skillex-cutove
   --profile <name> --project <repo>` preview/apply first; migration preserves
   foreign children, so it is not by itself a Skillex-only cutover.
 - Never use Hermes hub install, local `skill_manage create`, fallback copies,
-  or shell symlinks as PM activation writers. Read tools remain useful; writable
-  bodies belong only in the canonical catalog. Promote a captured procedure
-  there and select it explicitly.
+  or shell symlinks as PM activation writers. Read tools remain useful; maintain
+  skill bodies at their canonical owner and select them explicitly.
 
 ## No skill-operation mise tasks — user policy 2026-10-10
 
@@ -225,6 +261,19 @@ silently adopt them. Linux only; no global or profile scope.
 4. Preview the affected scope with `skillex sync --scope global --dry-run --json`
    (or the installed equivalent for a project). Inspect adds, removals, foreign
    entries, and errors before applying. Foreign entries need an ownership decision.
+   On an ownership refusal, compare recorded and actual object identities before
+   choosing a remedy; root or profile health alone does not establish child ownership.
+   Follow the bounded diagnostic in [Troubleshooting](references/gotchas.md).
+   If formerly managed project links were replaced by local entries and explicit
+   preservation is authorized, verify the installed CLI supports `preserve`,
+   then preview `skillex preserve <skill> --project <path> --override <names...>
+   --json`. Name only replacements established by a fresh ownership comparison;
+   inspect the plan for the requested addition and intact sibling claims. Repeat
+   with `--apply` only within the authorized project scope. This path preserves
+   named entries as unowned overrides; it does not authorize installation, global
+   changes or rollout. A matching version string alone does not establish support.
+   Treat a reported partial result as requiring recovery and a fresh preview, not
+   as an atomic rollback against concurrent external writers.
 5. Apply the same scope, inspect resolved paths and actual client discovery, then
    repeat the preview: the second run should plan no managed changes.
 6. Validate source topology separately from consumer topology. Commit and push
