@@ -52,11 +52,7 @@ label = "/home/delorenj/code/skillex/all-skills/theme-factory"
 
 [[source.sources]]
 type = "path"
-label = "/home/delorenj/code/skillex/all-skills/web-artifacts-builder"
-
-[[source.sources]]
-type = "path"
 label = "/home/delorenj/code/skillex/all-skills/xlsx"
 
 [freeform]
-skills = [ "anthropic-brand-guidelines", "docx", "import-memory", "mcp-builder", "morning", "orca-cli", "orchestration", "pdf", "pptx", "skill-evaluation", "slack-gif-creator", "theme-factory", "web-artifacts-builder", "xlsx" ]
+skills = [ "anthropic-brand-guidelines", "docx", "import-memory", "mcp-builder", "morning", "orca-cli", "orchestration", "pdf", "pptx", "skill-evaluation", "slack-gif-creator", "theme-factory", "xlsx" ]
