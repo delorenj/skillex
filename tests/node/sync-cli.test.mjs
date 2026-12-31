@@ -587,7 +587,16 @@ describe("installed sync CLI", () => {
           child.on('close', (status, signal) => signal ? reject(new Error(signal)) : resolve({status, stdout, stderr}));
         });
       }
-      process.stdout.write(JSON.stringify(await Promise.all([run(), run()])));
+      // A loaded host can hold the lock past the CLI's 2 s wait. Busy is the documented
+      // "retry after the owner finishes" answer, so do that; two overlapping writers still fail below.
+      async function settled() {
+        let result = await run();
+        for (let retry = 0; retry < 10 && result.status === 5 && result.stdout.includes('E_LOCK_BUSY'); retry++) {
+          result = await run();
+        }
+        return result;
+      }
+      process.stdout.write(JSON.stringify(await Promise.all([settled(), settled()])));
     `),
     );
     for (const result of results) parsed(result, "sync", 0);
